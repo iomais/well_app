@@ -15,16 +15,19 @@ header{background:var(--brand);color:#fff;padding:18px 20px}
 header h1{margin:0;font-size:20px}header p{margin:4px 0 0;opacity:.85;font-size:13px}
 main{max-width:1400px;margin:0 auto;padding:0 16px 16px}
 #stk{position:sticky;top:0;z-index:5;background:var(--bg);padding:16px 0 0}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:14px}
+.stats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-bottom:14px}
 .stat{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
-.stat b{display:block;font-size:24px;color:var(--brand)}.stat span{color:var(--mute);font-size:13px}
-.bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.stat{min-width:0}
+.stat b{display:block;font-size:24px;color:var(--brand)}.stat span{color:var(--mute);font-size:13px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar{display:flex;flex-wrap:nowrap;gap:8px;margin-bottom:12px}
+.bar>*{flex:0 0 auto}
 input,select,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
-.bar input[type=search]{flex:1;min-width:200px}
+.bar input[type=search]{flex:1 1 auto;min-width:0}
 button,.btn{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:8px 14px;text-decoration:none;display:inline-block}
 .primary{background:var(--brand);border-color:var(--brand);color:#fff}
 .danger{color:var(--bad)}
-.tw{overflow:clip;background:var(--card);border:1px solid var(--line);border-radius:10px}
+.tw{overflow:visible;width:max-content;min-width:100%;background:var(--card);border:1px solid var(--line);border-radius:10px}
+thead th:first-child{border-top-right-radius:10px}thead th:last-child{border-top-left-radius:10px}
 table{border-collapse:collapse;width:100%;min-width:760px}
 th,td{padding:9px 10px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
 th{background:var(--bg);position:sticky;top:var(--sh,0px);z-index:3;cursor:pointer;font-weight:600;font-size:13px;user-select:none}
@@ -56,8 +59,6 @@ dialog::backdrop{background:#0008}
 .form input{width:100%}
 .df{padding:12px 18px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-start}
 .empty{padding:30px;text-align:center;color:var(--mute)}
-/* شاشات ضيقة: الجدول أوسع من الشاشة، فبيرجع صندوق بيسكرول جواه بدل ما الأعمدة تتقص */
-@media (max-width:1080px){.tw{overflow:auto;max-height:calc(100vh - var(--sh,0px) - 24px)}th{top:0}}
 </style>
 </head>
 <body>
