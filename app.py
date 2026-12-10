@@ -143,6 +143,42 @@ def export():
 
 # ===================== النسخة الاحتياطية (JSON) =====================
 
+# ===================== المزامنة مع تطبيق الأندرويد =====================
+# محمية بتوكن بسيط (متغير البيئة SYNC_TOKEN). مش مفتاح الخدمة ولا باسورد المستخدمين.
+
+def _sync_token():
+    return os.environ.get("SYNC_TOKEN", "").strip()
+
+
+def _sync_allowed():
+    want = _sync_token()
+    if not want:
+        return False
+    got = request.headers.get("Authorization", "").replace("Bearer ", "").strip()
+    return got and got == want
+
+
+@app.get("/api/sync/pull")
+def sync_pull_route():
+    if not _sync_allowed():
+        return jsonify(error="غير مصرح."), 401
+    return jsonify(store.sync_pull())
+
+
+@app.post("/api/sync/push")
+def sync_push_route():
+    if not _sync_allowed():
+        return jsonify(error="غير مصرح."), 401
+    body = request.get_json(force=True, silent=True) or {}
+    rows = body.get("rows") or {}
+    if not isinstance(rows, dict):
+        return jsonify(error="شكل البيانات غير صحيح."), 400
+    try:
+        return jsonify(store.sync_push(rows))
+    except Exception as e:  # noqa: BLE001
+        return jsonify(error="تعذّر الحفظ: " + str(e)), 500
+
+
 @app.get("/backup.json")
 def backup():
     """ملف JSON فيه كل الداتا (الآبار، الانتظار، المخزن، المشتريات، الصرف بسطورهم)."""

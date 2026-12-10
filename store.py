@@ -362,3 +362,65 @@ def restore(data):
             doc.update({"n": n, "legacy_id": n, "deleted": False, "updated_at": _now()})
             _retry(lambda: db().collection(coll).document(uid).set(doc))
     return counts()
+
+
+# ===================== المزامنة مع تطبيق الأندرويد =====================
+# التطبيق بيدفع اللي اتغيّر محلياً وبيسحب الباقي. كل صف بيتعرف برقمه n،
+# والحذف ناعم (deleted=true) عشان الأجهزة التانية تعرف تمسحه.
+
+SYNC_FIELDS = {
+    WELLS: ["imam", "village", "area", "well_name", "well_no", "imam_phone", "location",
+            "cycle", "start_date", "open_date", "depth", "last_visit", "deputy_phone",
+            "mayor_phone", "notes"],
+    WAIT: ["village", "area", "visit_date", "visited_by", "imam", "imam_phone", "guide_phone",
+           "priority", "notes", "well_id", "converted_at"],
+    INV: ["name_ar", "name_en", "unit", "qty_per_well", "price", "stock"],
+    PUR: ["date", "kind", "wells_count", "supplier", "note", "total_cost", "items"],
+    ISS: ["well_id", "contractor", "date", "org_cost", "items"],
+}
+SYNC_PREFIX = {WELLS: "well", WAIT: "wait", INV: "item", PUR: "purch", ISS: "issue"}
+
+
+def sync_pull():
+    """كل الصفوف بشكل التطبيق بيفهمه (n + الأعمدة بس)."""
+    out = {}
+    for coll, fields in SYNC_FIELDS.items():
+        rows = []
+        for d in _docs(coll):
+            row = {"n": _n(d)}
+            for f in fields:
+                if f in d:
+                    row[f] = d[f]
+            if d.get("deleted"):
+                row["deleted"] = True
+            rows.append(row)
+        out[coll] = rows
+    return out
+
+
+def sync_push(rows):
+    """بيرفع صفوف التطبيق. الصف الجديد (new) بياخد رقم جديد من السيرفر
+    وبيرجع في الخريطة عشان التطبيق يظبط رقمه المحلي."""
+    changed, mapping = 0, {}
+    for coll, fields in SYNC_FIELDS.items():
+        for r in (rows.get(coll) or []):
+            try:
+                n = int(r.get("n") or 0)
+            except (TypeError, ValueError):
+                continue
+            if n <= 0:
+                continue
+            doc = {f: r[f] for f in fields if f in r}
+            doc["updated_at"] = _now()
+            doc["deleted"] = bool(r.get("deleted", False))
+            if r.get("new"):
+                n = _next_n(coll)
+                uid = "%s-%d" % (SYNC_PREFIX[coll], n)
+                mapping.setdefault(coll, {})[str(r.get("n"))] = n
+            else:
+                d = find_any(coll, n)
+                uid = d["uid"] if d else "%s-%d" % (SYNC_PREFIX[coll], n)
+            doc.update({"n": n, "legacy_id": n})
+            _retry(lambda: db().collection(coll).document(uid).set(doc, merge=True))
+            changed += 1
+    return {"ok": True, "changed": changed, "map": mapping}
