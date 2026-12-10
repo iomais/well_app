@@ -91,12 +91,27 @@ dialog::backdrop{background:#0008}
 
 <script>
 const FIELDS = {{ fields|tojson }};
-const PRIMARY = ['well_name','well_no','village','imam','imam_phone','start_date'];
-let visible = (()=>{try{const v=JSON.parse(localStorage.getItem('cols'));if(Array.isArray(v))return v}catch(e){}return PRIMARY})();
-const saveCols=()=>{try{localStorage.setItem('cols',JSON.stringify(visible))}catch(e){}};
+const PRIMARY = ['well_name','well_no','village','area','imam','imam_phone','start_date'];
+const FKEYS = FIELDS.map(f=>f.key);
+let visible = (()=>{try{const v=JSON.parse(localStorage.getItem('cols'));if(Array.isArray(v))return v}catch(e){}return [...PRIMARY]})();
+const saveCols=()=>{try{localStorage.setItem('cols',JSON.stringify(visible));localStorage.setItem('colsKnown',JSON.stringify(FKEYS))}catch(e){}};
+// عمود جديد بيتضاف بعد آخر مرة اتحفظ فيها اختيار الأعمدة: يظهر لوحده لو من الأعمدة الأساسية
+(()=>{try{const seen=JSON.parse(localStorage.getItem('colsKnown'));
+  if(Array.isArray(seen)){const add=FKEYS.filter(k=>!seen.includes(k)&&PRIMARY.includes(k));
+    if(add.length){visible=[...visible,...add];localStorage.setItem('cols',JSON.stringify(visible))}}
+  localStorage.setItem('colsKnown',JSON.stringify(FKEYS))}catch(e){}})();
 // ترتيب الأعمدة: الافتراضي زي ما طلبه (اسم البئر جنب المسلسل)، والمستخدم يقدر يسحب أي عمود يغيّر مكانه
-const DEF_ORDER = [...PRIMARY, ...FIELDS.map(f=>f.key).filter(k=>!PRIMARY.includes(k))];
-let order = (()=>{try{const v=JSON.parse(localStorage.getItem('ord'));if(Array.isArray(v)){const ks=v.filter(k=>FIELDS.some(f=>f.key===k));return [...ks,...DEF_ORDER.filter(k=>!ks.includes(k))]}}catch(e){}return [...DEF_ORDER]})();
+const DEF_ORDER = [...PRIMARY, ...FKEYS.filter(k=>!PRIMARY.includes(k))];
+let order = (()=>{
+  let ks=[]; try{const v=JSON.parse(localStorage.getItem('ord'));if(Array.isArray(v))ks=v.filter(k=>FKEYS.includes(k))}catch(e){}
+  if(!ks.length) return [...DEF_ORDER];
+  // أي عمود جديد بيتحط في مكانه الطبيعي (جنب اللي قبله) مش آخر الجدول
+  const ord=[...ks];
+  DEF_ORDER.forEach((k,i)=>{ if(ord.includes(k))return; let at=0;
+    for(let j=i-1;j>=0;j--){const p=ord.indexOf(DEF_ORDER[j]); if(p>=0){at=p+1;break}}
+    ord.splice(at,0,k) });
+  return ord;
+})();
 const saveOrder=()=>{try{localStorage.setItem('ord',JSON.stringify(order))}catch(e){}};
 const mainCols=()=>order.filter(k=>k==='well_name'||visible.includes(k)).map(k=>FIELDS.find(f=>f.key===k)).filter(Boolean);
 let rows = [], sortKey = null, sortDir = 1, editId = null;

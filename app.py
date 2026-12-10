@@ -11,6 +11,7 @@ SEED = os.path.join(BASE, "data", "Wells.xlsx")
 FIELDS = [
     ("imam", "اسم الإمام", "text"),
     ("village", "اسم القرية", "text"),
+    ("area", "اسم الحي", "text"),
     ("well_name", "اسم البئر", "text"),
     ("well_no", "رقم البئر", "text"),
     ("imam_phone", "رقم هاتف الإمام", "text"),
