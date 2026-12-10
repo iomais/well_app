@@ -1,6 +1,7 @@
 """تطبيق ويب (Flask + Firestore) لإدارة آبار مؤسسة أمة واحدة - واجهة من اليمين لليسار."""
-import io, json, os, re, datetime as dt
-from flask import Flask, Response, jsonify, render_template, request, send_file
+import hashlib, hmac, io, json, os, re, secrets, datetime as dt
+from flask import (Flask, Response, jsonify, redirect, render_template, request,
+                   send_file, session, url_for)
 import openpyxl
 
 import store
@@ -79,6 +80,60 @@ def seed_if_empty():
 def payload():
     data = request.get_json(force=True)
     return {c: clean(data.get(c), k) for c, _, k in FIELDS}
+
+
+# ===================== تسجيل الدخول =====================
+# لو متغير APP_PASSWORD متظبط، كل الصفحات بتحتاج دخول. لو مش متظبط، الموقع
+# بيفضل زي ما هو (للتشغيل المحلي). مسارات المزامنة ليها توكن لوحدها.
+
+app.secret_key = os.environ.get("APP_SECRET", "") or secrets.token_hex(32)
+OPEN_PATHS = ("/login", "/logout", "/api/sync/pull", "/api/sync/push")
+
+
+def _password():
+    return os.environ.get("APP_PASSWORD", "")
+
+
+def _logged_in():
+    return bool(session.get("auth"))
+
+
+@app.before_request
+def _require_login():
+    if not _password():
+        return None
+    if request.path in OPEN_PATHS or request.path.startswith("/static"):
+        return None
+    if _logged_in():
+        return None
+    if request.path.startswith("/api/"):
+        return jsonify(error="غير مصرح."), 401
+    return redirect(url_for("login"))
+
+
+@app.get("/login")
+def login():
+    if not _password():
+        return redirect(url_for("index"))
+    return render_template("login.html", error=None)
+
+
+@app.post("/login")
+def login_post():
+    if not _password():
+        return redirect(url_for("index"))
+    given = (request.form.get("password") or "").strip()
+    if hmac.compare_digest(given, _password()):
+        session["auth"] = True
+        session.permanent = True
+        return redirect(url_for("index"))
+    return render_template("login.html", error="الباسورد غلط."), 401
+
+
+@app.get("/logout")
+def logout():
+    session.clear()
+    return redirect(url_for("login"))
 
 
 @app.get("/")

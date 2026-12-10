@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>دخول — آبار أمة واحدة</title>
+<style>
+  body{display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0}
+  form{background:#fff;border:1px solid #dfe5e2;border-radius:14px;padding:22px;width:min(92vw,360px);box-shadow:0 8px 24px rgba(0,0,0,.06)}
+  h1{font-size:17px;margin:0 0 14px}
+  input{width:100%;padding:11px;border:1px solid #cfd8d4;border-radius:10px;font:inherit;margin-bottom:10px}
+  button{width:100%;padding:12px;border:0;border-radius:10px;background:#14684f;color:#fff;font:inherit;font-weight:600}
+  .err{color:#a12b2b;font-size:13px;margin:0 0 10px}
+</style>
+</head>
+<body>
+<form method="post" action="{{ url_for('login_post') }}">
+  <h1>آبار مؤسسة أمة واحدة</h1>
+  {% if error %}<p class="err">{{ error }}</p>{% endif %}
+  <input type="password" name="password" placeholder="الباسورد" autocomplete="current-password" autofocus>
+  <button type="submit">دخول</button>
+</form>
+</body>
+</html>
