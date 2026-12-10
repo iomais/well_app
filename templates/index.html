@@ -272,13 +272,12 @@ if(window.ResizeObserver){const ro=new ResizeObserver(setSh);ro.observe(hdr);ro.
 setSh();
 // الكروت والفلتر: يختفوا مع النزول ويرجعوا مع الطلوع
 (()=>{let last=scrollY,lock=0;
- const set=h=>{if(stk.classList.contains('hide')===h)return;stk.classList.add('anim');stk.classList.toggle('hide',h);setSh();lock=Date.now()+450;setTimeout(()=>stk.classList.remove('anim'),450)};
+ const set=h=>{if(stk.classList.contains('hide')===h)return;stk.classList.add('anim');stk.classList.toggle('hide',h);setSh();lock=Date.now()+450;setTimeout(()=>{stk.classList.remove('anim');if(scrollY<=10)set(false)},470)};
  addEventListener('scroll',()=>{const y=scrollY;
+  if(y<=10){set(false);last=y;return}
   if(Date.now()<lock){last=y;return}
   const d=y-last;
-  if(y<=10)set(false);
-  else if(d>6&&y>120){set(true);last=y}
-  else if(d<-6){set(false);last=y}
+  if(d>6&&y>nat+60){set(true);last=y}
   if(Math.abs(d)>6)last=y;
  },{passive:true});
 })();
