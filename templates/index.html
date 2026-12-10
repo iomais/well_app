@@ -99,11 +99,34 @@ th{font-size:12px}
 .acts button{padding:2px 6px;font-size:12px}
 }
 @media (max-width:700px){
-  .hin{flex-wrap:wrap;align-items:flex-start}
-  .hnav{flex-wrap:wrap;gap:6px}
-  .hnav .btn{padding:6px 8px;font-size:12.5px}
-  header h1{font-size:16px}
-  header p{font-size:11px}
+  header{padding:12px 0}
+  .hin{flex-wrap:wrap;align-items:flex-start;gap:8px}
+  .hnav{flex-wrap:wrap;gap:6px;width:100%}
+  .hnav .btn{padding:6px 8px;font-size:12.5px;flex:0 0 auto}
+  header h1{font-size:15px;line-height:1.35}
+  header p{font-size:10.5px;line-height:1.35}
+  main{padding:0 8px 12px}
+  /* الكروت: اتنين في السطر */
+  .stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  .stat{padding:8px;border-radius:8px}
+  .stat b{font-size:18px}
+  .stat span{font-size:11px}
+  /* شريط البحث والفلاتر بيلف */
+  .bar{flex-wrap:wrap;gap:6px}
+  .bar>*{flex:1 1 auto;min-width:0}
+  .bar input[type=search]{flex:1 1 100%}
+  .bar .btn,.bar button,.bar select{flex:1 1 calc(50% - 3px)}
+  /* الجدول بيسكرول جوه نفسه، الصفحة نفسها ما بتتزحلقش */
+  .tw{overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:8px}
+  .tw table{min-width:720px}
+  th,td{padding:7px 6px;font-size:12px;white-space:nowrap}
+  /* فورم البئر */
+  .kv{grid-template-columns:1fr;padding:12px;gap:8px}
+  .kv div{padding:8px 10px}
+  .dh{padding:12px}
+  .df{flex-wrap:wrap}
+  .df button{flex:1 1 calc(50% - 6px)}
+  input,select,textarea{font-size:14px}
 }
 </style>
 </head>

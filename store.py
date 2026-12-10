@@ -372,7 +372,7 @@ SYNC_FIELDS = {
     WELLS: ["imam", "village", "area", "well_name", "well_no", "imam_phone", "location",
             "cycle", "start_date", "open_date", "depth", "last_visit", "deputy_phone",
             "mayor_phone", "notes"],
-    WAIT: ["village", "area", "visit_date", "visited_by", "imam", "imam_phone", "guide_phone",
+    WAIT: ["village", "area", "visit_date", "visited_by", "guide_name", "guide_phone",
            "priority", "notes", "well_id", "converted_at"],
     INV: ["name_ar", "name_en", "unit", "qty_per_well", "price", "stock"],
     PUR: ["date", "kind", "wells_count", "supplier", "note", "total_cost", "items"],
@@ -401,7 +401,7 @@ def sync_pull():
 # المفتاح الطبيعي لكل مجموعة: بيمنع التكرار لو التطبيق قال "new" لصف موجود أصلاً
 NATURAL_KEY = {
     WELLS: ("well_no", "village", "well_name"),
-    WAIT: ("village", "area", "imam", "visit_date"),
+    WAIT: ("village", "area", "guide_name", "visit_date"),
     INV: ("name_ar", "name_en"),
     PUR: ("date", "supplier", "note"),
     ISS: ("well_id", "date", "contractor"),

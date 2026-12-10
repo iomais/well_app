@@ -40,6 +40,21 @@ td.n{max-width:220px}
 #msg.ok{background:var(--ok)}#msg.bad{background:var(--bad)}
 .empty{padding:26px;text-align:center;color:var(--mute)}
 @media (max-width:1300px){main{padding:8px}th,td{padding:7px 5px;font-size:12.5px}th{font-size:12px}.box{padding:10px 12px}}
+
+@media (max-width:700px){
+  header{padding:12px 10px;flex-wrap:wrap;gap:8px}
+  header h1{font-size:15px;line-height:1.35}
+  header p{font-size:10.5px;line-height:1.35}
+  header a{padding:5px 10px;font-size:12.5px}
+  main{padding:10px 8px 12px}
+  .form{grid-template-columns:1fr;gap:8px}
+  .form .wide{grid-column:auto}
+  .tw{overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:8px}
+  .tw table{min-width:640px}
+  th,td{padding:7px 6px;font-size:12px;white-space:nowrap}
+  input,select,textarea{font-size:14px}
+  button,.btn{font-size:13px}
+}
 </style>
 </head>
 <body>
@@ -59,8 +74,7 @@ td.n{max-width:220px}
       <label>اسم الحي<input name="area"></label>
       <label>تاريخ الزيارة<input name="visit_date" type="date"></label>
       <label>مين زارها<input name="visited_by"></label>
-      <label>اسم الإمام<input name="imam"></label>
-      <label>رقم هاتف الإمام<input name="imam_phone" dir="ltr" style="text-align:right"></label>
+      <label>اسم المرشد<input name="guide_name"></label>
       <label>رقم هاتف المرشد<input name="guide_phone" dir="ltr" style="text-align:right"></label>
       <label>الأولوية (1 إلى 10)<input name="priority" type="number" min="1" max="10" step="1"></label>
       <label class="wide">ملاحظات<textarea name="notes" rows="2"></textarea></label>
@@ -68,7 +82,7 @@ td.n{max-width:220px}
     <div style="margin-top:12px"><button class="primary" type="submit">إضافة للقائمة</button></div>
   </form>
   <div class="tw"><table>
-    <thead><tr><th class="c">الأولوية</th><th>اسم القرية</th><th>اسم الحي</th><th>تاريخ الزيارة</th><th>مين زارها</th><th>اسم الإمام</th><th>هاتف الإمام</th><th>هاتف المرشد</th><th>ملاحظات</th><th class="c"></th></tr></thead>
+    <thead><tr><th class="c">الأولوية</th><th>اسم القرية</th><th>اسم الحي</th><th>تاريخ الزيارة</th><th>مين زارها</th><th>اسم المرشد</th><th>هاتف المرشد</th><th>ملاحظات</th><th class="c"></th></tr></thead>
     <tbody id="body"></tbody>
   </table><div id="none" class="empty" hidden>القائمة فاضية.</div></div>
 </main>
@@ -83,7 +97,7 @@ async function load(){
   $('#none').hidden=rows.length>0;
   $('#body').innerHTML=rows.map(r=>{const done=!!r.converted_at;
     const ph=x=>x?`<a class="ltr" href="tel:${esc(x)}">${esc(x)}</a>`:dash;
-    return `<tr class="${done?'done':''}"><td class="c">${r.priority!=null?`<span class="pr">${r.priority}</span>`:dash}</td><td><b>${esc(r.village)}</b></td><td>${v(r.area)}</td><td>${r.visit_date?`<span class="ltr">${esc(r.visit_date)}</span>`:dash}</td><td>${v(r.visited_by)}</td><td>${v(r.imam)}</td><td>${ph(r.imam_phone)}</td><td>${ph(r.guide_phone)}</td><td class="n">${v(r.notes)}</td><td class="c">${done?`<span class="badge" title="${esc(r.converted_at)}">اتحولت${r.well_name?' - '+esc(r.well_name):''}</span>`:`<a class="btn primary" href="/?from_wait=${r.id}">بدء العمل</a>`}</td></tr>`}).join('')}
+    return `<tr class="${done?'done':''}"><td class="c">${r.priority!=null?`<span class="pr">${r.priority}</span>`:dash}</td><td><b>${esc(r.village)}</b></td><td>${v(r.area)}</td><td>${r.visit_date?`<span class="ltr">${esc(r.visit_date)}</span>`:dash}</td><td>${v(r.visited_by)}</td><td>${v(r.guide_name)}</td><td>${ph(r.guide_phone)}</td><td class="n">${v(r.notes)}</td><td class="c">${done?`<span class="badge" title="${esc(r.converted_at)}">اتحولت${r.well_name?' - '+esc(r.well_name):''}</span>`:`<a class="btn primary" href="/?from_wait=${r.id}">بدء العمل</a>`}</td></tr>`}).join('')}
 $('#f').addEventListener('submit',async e=>{e.preventDefault();
   const body=Object.fromEntries(new FormData($('#f')));
   const r=await fetch('/api/waitlist',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
