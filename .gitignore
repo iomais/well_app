@@ -1,5 +1,10 @@
-__pycache__/
+*.key.json
 *.pyc
-.venv/
-venv/
 .DS_Store
+.venv/
+__pycache__/
+data/*.db-journal
+firebase-admin.json
+google-services.json
+serviceAccountKey.json
+venv/
