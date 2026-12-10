@@ -22,6 +22,7 @@ FIELDS = [
     ("last_visit", "تاريخ آخر مرور", "date"),
     ("deputy_phone", "رقم النائب", "text"),
     ("mayor_phone", "رقم العمدة", "text"),
+    ("notes", "ملاحظات", "text"),
 ]
 COLS = [f[0] for f in FIELDS]
 AR_MONTHS = {"يناير": 1, "فبراير": 2, "مارس": 3, "أبريل": 4, "ابريل": 4, "مايو": 5, "يونيو": 6,
@@ -78,6 +79,11 @@ def init_db():
     con = sqlite3.connect(DB)
     con.execute("CREATE TABLE IF NOT EXISTS wells (id INTEGER PRIMARY KEY AUTOINCREMENT, "
                 + ", ".join(f"{c} TEXT" if c != "depth" else "depth REAL" for c in COLS) + ")")
+    # ترقية قاعدة بيانات قديمة: إضافة أي عمود جديد (زي «ملاحظات») من غير ما نلمس البيانات
+    have = {r[1] for r in con.execute("PRAGMA table_info(wells)")}
+    for c in COLS:
+        if c not in have:
+            con.execute(f"ALTER TABLE wells ADD COLUMN {c} TEXT")
     if con.execute("SELECT COUNT(*) FROM wells").fetchone()[0] == 0 and os.path.exists(SEED):
         ws = openpyxl.load_workbook(SEED, data_only=True).active
         for row in ws.iter_rows(min_row=3, values_only=True):

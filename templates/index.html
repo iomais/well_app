@@ -117,6 +117,7 @@ function cell(r,k){
   if(k==='depth') return esc(v)+' م';
   if(/date|visit/.test(k)) return `<span class="ltr">${esc(v)}</span>`;
   if(k==='well_no') return `<span class="ltr">${esc(v)}</span>`;
+  if(k==='notes'){const t=String(v);return `<span title="${esc(t)}">${esc(t.length>40?t.slice(0,40)+'…':t)}</span>`}
   return esc(v);
 }
 async function load(){ rows = await (await fetch('/api/wells')).json(); render(); }
@@ -135,7 +136,9 @@ function render(){
 }
 function openForm(r){
   editId=r?r.id:null; $('#dt').textContent=r?'تعديل بئر':'إضافة بئر جديد';
-  $('#fields').innerHTML=FIELDS.map(f=>`<label>${f.label}<input name="${f.key}" type="${f.type==='number'?'number':f.type}" ${f.type==='number'?'step="any"':''} value="${esc(r?r[f.key]:'')}" ${/phone|well_no|location/.test(f.key)?'dir="ltr" style="text-align:right"':''}></label>`).join('');
+  $('#fields').innerHTML=FIELDS.map(f=>f.key==='notes'
+    ? `<label>${f.label}<textarea name="notes" rows="3" style="width:100%">${esc(r?r[f.key]:'')}</textarea></label>`
+    : `<label>${f.label}<input name="${f.key}" type="${f.type==='number'?'number':f.type}" ${f.type==='number'?'step="any"':''} value="${esc(r?r[f.key]:'')}" ${/phone|well_no|location/.test(f.key)?'dir="ltr" style="text-align:right"':''}></label>`).join('');
   $('#dlg').showModal();
 }
 const undoStack=[];
@@ -218,10 +221,23 @@ function showCard(id){
   $('#ct').textContent=r.well_name||'(بدون اسم)';
   $('#cb').innerHTML=`<span class="badge b-${status(r)}">${SLABEL[status(r)]}</span>`;
   $('#cs').innerHTML='';
-  $('#ck').innerHTML=FIELDS.filter(f=>f.key!=='well_name').map(f=>`<div><small>${f.label}</small>${cell(r,f.key)}</div>`).join('');
+  $('#ck').innerHTML=FIELDS.filter(f=>f.key!=='well_name').map(f=>f.key==='notes'
+    ? `<div style="grid-column:1/-1"><small>${f.label}</small><textarea id="cn" rows="3" style="width:100%;white-space:pre-line">${esc(r.notes||'')}</textarea><button class="primary" id="cns" style="margin-top:6px">حفظ الملاحظات</button></div>`
+    : `<div><small>${f.label}</small>${cell(r,f.key)}</div>`).join('');
   $('#card').showModal();
 }
 $('#body').onclick=e=>{const b=e.target.closest('[data-c]'); if(b) showCard(b.dataset.c)};
+$('#ck').onclick=async e=>{
+  if(e.target.id!=='cns') return;
+  const r=rows.find(x=>x.id==cardId); if(!r) return;
+  const prev=strip(r), val=$('#cn').value, btn=e.target;
+  btn.disabled=true; btn.textContent='بيحفظ...';
+  await J('PUT','/api/wells/'+r.id, {...prev, notes: val});
+  pushUndo('تعديل ملاحظات',async()=>{await J('PUT','/api/wells/'+r.id, prev)});
+  await load();
+  btn.disabled=false; btn.textContent='اتحفظ ✓';
+  setTimeout(()=>{btn.textContent='حفظ الملاحظات'},1800);
+};
 $('#cx').onclick=()=>$('#card').close();
 $('#ce').onclick=()=>{const r=rows.find(x=>x.id==cardId); $('#card').close(); openForm(r)};
 $('#cd').onclick=async()=>{ if(confirm('هل تريد حذف هذا البئر؟ (يمكن التراجع عنه)')){$('#card').close(); await deleteWell(cardId)} };
