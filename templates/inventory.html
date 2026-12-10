@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>المخزن - آبار مؤسسة أمة واحدة</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f4f6f5;--card:#fff;--ink:#17302a;--mute:#66796f;--line:#dfe6e2;--brand:#0f6b57;--brand2:#0b5646;--warn:#b7791f;--bad:#b83a3a;--ok:#1f8a5b}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1a17;--card:#17251f;--ink:#e6f0ec;--mute:#93a79d;--line:#2a3d35;--brand:#2fae8f;--brand2:#3cc4a3}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Cairo,Tahoma,sans-serif;font-size:15px}
+header{background:var(--brand);color:#fff;padding:18px 20px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+header h1{margin:0;font-size:20px}header p{margin:4px 0 0;opacity:.85;font-size:13px}
+header a{color:#fff;border:1px solid #fff8;border-radius:8px;padding:6px 14px;text-decoration:none;white-space:nowrap}
+main{max-width:1400px;margin:0 auto;padding:16px}
+input,select,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+button,.btn{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:8px 14px;text-decoration:none;display:inline-block}
+button:disabled{opacity:.45;cursor:not-allowed}
+.primary{background:var(--brand);border-color:var(--brand);color:#fff}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.tabs button{border-radius:10px}
+.tabs button.on{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:700}
+.panel{display:none}.panel.on{display:block}
+.box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:14px}
+.box h3{margin:0 0 10px;font-size:15px;color:var(--brand)}
+.sum{font-size:18px;font-weight:700;color:var(--brand);margin:0 0 12px}
+.tw{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+th,td{padding:9px 10px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th{background:var(--bg);font-weight:600;font-size:13px}
+tbody tr.sel td{background:color-mix(in srgb,var(--brand) 12%,transparent)}
+tbody tr.clk{cursor:pointer}
+tr:hover td{background:color-mix(in srgb,var(--brand) 6%,transparent)}
+td.c,th.c{text-align:center}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.row label{display:flex;gap:6px;align-items:center}
+.row .grow{flex:1 1 220px;min-width:0}
+.muted{color:var(--mute)}
+.en{margin-top:10px;color:var(--mute)}.en b{color:var(--brand)}
+#msg{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:20;max-width:min(560px,92vw);padding:10px 16px;border-radius:10px;color:#fff;box-shadow:0 8px 24px #0004;display:none}
+#msg.ok{background:var(--ok)}#msg.bad{background:var(--bad)}
+.src{display:flex;gap:12px;flex-wrap:wrap}
+.src label{display:flex;gap:5px;align-items:center;white-space:nowrap;font-size:13px}
+.iss td,.iss th{padding:6px 10px}
+.iss input[type=text]{width:90px;text-align:center;padding:5px 6px}
+.wpick{position:relative}
+#wlist{border:1px solid var(--line);border-radius:10px;background:var(--card);max-height:260px;overflow-y:auto;margin-top:6px}
+#wlist button{display:flex;gap:10px;width:100%;text-align:right;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;padding:8px 12px}
+#wlist button:hover{background:color-mix(in srgb,var(--brand) 10%,transparent)}
+#wlist button.on{background:color-mix(in srgb,var(--brand) 16%,transparent);font-weight:700}
+#wlist .no{min-width:44px;color:var(--brand);font-weight:700}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);width:min(520px,94vw);padding:0}
+dialog::backdrop{background:#0008}
+dialog .dh{padding:14px 18px;border-bottom:1px solid var(--line);font-weight:700}
+dialog .db{padding:14px 18px;line-height:1.9;white-space:pre-line}
+dialog .df{padding:12px 18px;border-top:1px solid var(--line);display:flex;gap:8px}
+@media (max-width:1300px){
+main{padding:8px}
+th,td{padding:7px 6px;font-size:13px}
+.box{padding:10px 12px}
+}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>المخزن - خامات الآبار</h1>
+    <p>آبار مؤسسة أمة واحدة — مديرية كوندوا، دودوما</p>
+  </div>
+  <a href="/">← قائمة الآبار</a>
+</header>
+<div id="msg"></div>
+<main>
+  <div class="tabs" id="tabs">
+    <button data-t="t1" class="on">1. المخزن والرصيد</button>
+    <button data-t="t2">2. شراء أطقم (إضافة)</button>
+    <button data-t="t3">3. صرف لبئر جديد</button>
+    <button data-t="t4">4. سجل وتقارير الآبار</button>
+  </div>
+
+  <section class="panel on" id="t1">
+    <div class="row"><div class="sum grow" id="sum"></div><button id="editprice" disabled>تعديل سعر صنف</button></div>
+    <div class="tw"><table><thead><tr><th class="c">م</th><th>اسم الصنف</th><th>الوحدة</th><th class="c">الكمية لبئر</th><th class="c">سعر الوحدة (TZS)</th><th class="c">الرصيد الحالي</th><th class="c">يكفي لعدد (آبار)</th></tr></thead><tbody id="stock"></tbody></table></div>
+    <div class="en">الاسم الإنجليزي للصنف المحدد: <b id="en"></b></div>
+  </section>
+
+  <section class="panel" id="t2">
+    <div class="box">
+      <h3>إضافة مشتريات للمخزن</h3>
+      <div class="row">
+        <label><input type="radio" name="pm" value="full" checked> أطقم كاملة (بعدد الآبار)</label>
+        <label><input type="radio" name="pm" value="partial"> أصناف ناقصة فقط (كميات مخصصة)</label>
+      </div>
+      <div class="row" id="rowcount"><label>عدد الآبار: <input type="text" id="pcount" value="1" inputmode="numeric" style="width:90px;text-align:center"></label></div>
+      <div id="pitems" style="display:none;margin-bottom:10px"></div>
+      <div class="row">
+        <label class="grow">المورد: <input type="text" id="psup" class="grow"></label>
+        <label class="grow">ملاحظة: <input type="text" id="pnote" class="grow"></label>
+        <button class="primary" id="addp">إضافة للمخزن</button>
+      </div>
+    </div>
+    <div class="tw"><table><thead><tr><th>التاريخ</th><th>النوع</th><th class="c">عدد الآبار</th><th>التفاصيل</th><th>المورد</th><th class="c">التكلفة (TZS)</th><th>ملاحظة</th></tr></thead><tbody id="purch"></tbody></table></div>
+    <div class="muted" style="margin-top:6px;font-size:13px">اضغط على أي صف لعرض تفاصيل الشراء.</div>
+  </section>
+
+  <section class="panel" id="t3">
+    <div class="box">
+      <h3>بيانات البئر</h3>
+      <div class="wpick">
+        <div class="row"><input type="search" id="wq" class="grow" placeholder="ابحث عن بئر بالاسم أو القرية أو الرقم..."></div>
+        <div id="wsel" class="muted" style="margin-bottom:6px">لم يتم اختيار بئر.</div>
+        <div id="wlist"></div>
+      </div>
+      <div class="row" style="margin-top:10px"><label class="grow">المقاول: <input type="text" id="contr" class="grow"></label></div>
+    </div>
+    <div class="box">
+      <h3>مصدر كل صنف للبئر (من المخزن أم مساهمة أهل القرية)</h3>
+      <div class="tw"><table class="iss"><thead><tr><th class="c">م</th><th>الصنف</th><th class="c">الكمية</th><th>المصدر</th></tr></thead><tbody id="issrows"></tbody></table></div>
+    </div>
+    <button class="primary" id="reg">اعتماد البئر وصرف الخامات</button>
+  </section>
+
+  <section class="panel" id="t4">
+    <div class="row"><label class="grow">اختر البئر لعرض تفاصيله: <select id="wpick" class="grow" style="max-width:100%"></select></label></div>
+    <div class="box" id="winfo" style="font-weight:600;color:var(--brand)">لا توجد آبار مسجلة بعد.</div>
+    <div class="tw"><table><thead><tr><th class="c">م</th><th>الصنف</th><th class="c">الكمية</th><th>الوحدة</th><th>مصدر التوريد</th><th class="c">التكلفة على المؤسسة (TZS)</th></tr></thead><tbody id="wrep"></tbody></table></div>
+  </section>
+</main>
+
+<dialog id="dlg"><div class="dh" id="dt"></div><div class="db" id="dbody"></div><div class="df" id="dfoot"></div></dialog>
+
+<script>
+const SRC_STORE='من المخزن', SRC_VILLAGE='مساهمة أهل القرية';
+let S={items:[],purchases:[],wells:[],issues:[],enough_all:0}, selItem=null, selWell=null;
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmt=v=>{v=Math.round(Number(v||0)*1e6)/1e6;return v.toLocaleString('en-US',{maximumFractionDigits:6})};
+const plain=v=>String(Math.round(Number(v)*1e6)/1e6);
+const SRCLBL={[SRC_STORE]:'من المخزن',[SRC_VILLAGE]:'مساهمة أهل القرية'};
+let msgT;
+function msg(t,ok=true){const m=$('#msg');m.textContent=t;m.className=ok?'ok':'bad';m.style.display='block';clearTimeout(msgT);msgT=setTimeout(()=>m.style.display='none',ok?3500:7000)}
+function dialog(title,body,buttons){return new Promise(res=>{const d=$('#dlg');$('#dt').textContent=title;$('#dbody').textContent=body;
+  const f=$('#dfoot');f.innerHTML='';buttons.forEach(([t,v,pri])=>{const b=document.createElement('button');b.textContent=t;if(pri)b.className='primary';b.onclick=()=>{d.close();res(v)};f.appendChild(b)});
+  d.onclose=()=>res(false);d.showModal()})}
+
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('on',p.id===b.dataset.t))});
+
+async function api(url,body){
+  const r=await fetch(url,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:undefined);
+  const j=await r.json().catch(()=>({error:'خطأ غير متوقع'}));
+  if(!r.ok) throw new Error(j.error||'خطأ');
+  return j}
+async function load(){S=await api('/api/inv');renderAll()}
+
+function renderAll(){renderStock();renderPurch();renderIssueForm();renderWellList();renderReport()}
+
+function renderStock(){
+  $('#sum').textContent=`المخزن الحالي يكفي لتجهيز عدد: (${S.enough_all}) بئر مكتمل`;
+  $('#stock').innerHTML=S.items.map(it=>`<tr class="clk ${it.id===selItem?'sel':''}" data-id="${it.id}"><td class="c">${it.id}</td><td>${esc(it.name_ar)}</td><td>${esc(it.unit)}</td><td class="c">${fmt(it.qty_per_well)}</td><td class="c">${fmt(it.price)}</td><td class="c">${fmt(it.stock)}</td><td class="c">${it.enough}</td></tr>`).join('');
+  const it=S.items.find(x=>x.id===selItem);$('#en').textContent=it?it.name_en:'';$('#editprice').disabled=!it}
+$('#stock').onclick=e=>{const tr=e.target.closest('tr');if(!tr)return;selItem=+tr.dataset.id;renderStock()};
+$('#stock').ondblclick=()=>editPrice();
+$('#editprice').onclick=()=>editPrice();
+function editPrice(){
+  const it=S.items.find(x=>x.id===selItem);if(!it){msg('اختر صنفاً من الجدول أولاً لتعديل سعره.',false);return}
+  const d=$('#dlg');$('#dt').textContent='تعديل سعر صنف';$('#dbody').innerHTML=`<div>الصنف: <b>${esc(it.name_ar)}</b></div><label>السعر الحالي (TZS): <input type="text" id="np" value="${plain(it.price)}" style="width:140px;text-align:center"></label>`;
+  const f=$('#dfoot');f.innerHTML='';
+  const ok=document.createElement('button');ok.className='primary';ok.textContent='حفظ السعر';
+  const no=document.createElement('button');no.textContent='إلغاء';
+  const save=async()=>{try{await api('/api/inv/price',{id:it.id,price:parseNum($('#np').value)});d.close();msg('تم حفظ السعر');await load()}catch(e){msg(e.message,false)}};
+  ok.onclick=save;no.onclick=()=>d.close();f.append(ok,no);d.onclose=null;d.showModal();$('#np').focus();$('#np').select();
+  $('#np').onkeydown=e=>{if(e.key==='Enter')save()}}
+
+function parseNum(t){let s=String(t).replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[۰-۹]/g,c=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(c));
+  s=s.replace(/[\u200f\u200e\s\u00a0٬,]/g,'').replace(/[٫،]/g,'.');
+  return /^(\d+(\.\d*)?|\.\d+)$/.test(s)?parseFloat(s):null}
+
+// ---- 2. شراء ----
+function pmode(){return document.querySelector('input[name=pm]:checked').value}
+document.querySelectorAll('input[name=pm]').forEach(r=>r.onchange=()=>{const p=pmode()==='partial';$('#pcount').disabled=p;$('#pitems').style.display=p?'block':'none'});
+function renderPurch(){
+  const pi=$('#pitems');
+  if(!pi.dataset.built||pi.dataset.n!=S.items.length){pi.dataset.built=1;pi.dataset.n=S.items.length;
+    pi.innerHTML='<div class="tw"><table class="iss"><thead><tr><th class="c">م</th><th>الصنف</th><th>الوحدة</th><th class="c">الكمية المشتراة</th></tr></thead><tbody>'+S.items.map(it=>`<tr><td class="c">${it.id}</td><td>${esc(it.name_ar)}</td><td>${esc(it.unit)}</td><td class="c"><input type="text" data-id="${it.id}" value="0"></td></tr>`).join('')+'</tbody></table></div>'}
+  $('#purch').innerHTML=S.purchases.map(p=>{const part=p.kind==='partial';
+    const det=part?p.items.map(x=>`${x.name_ar} (${fmt(x.qty)} ${x.unit})`).join('، '):'كل أصناف الطقم';
+    return `<tr class="clk" data-id="${p.id}"><td><span dir="ltr">${esc(p.date)}</span></td><td>${part?'أصناف ناقصة':'أطقم كاملة'}</td><td class="c">${part?'—':fmt(p.wells_count)}</td><td style="white-space:normal;min-width:200px">${esc(det)}</td><td>${esc(p.supplier)}</td><td class="c">${fmt(p.total_cost)}</td><td>${esc(p.note)}</td></tr>`}).join('')||'<tr><td colspan="7" class="muted" style="text-align:center;padding:20px">لا توجد مشتريات بعد.</td></tr>'}
+$('#purch').onclick=e=>{const tr=e.target.closest('tr.clk');if(!tr)return;const p=S.purchases.find(x=>x.id==tr.dataset.id);if(!p)return;
+  let lines;if(p.kind==='partial'){lines=['أصناف ناقصة - '+p.date,...p.items.map(x=>`• ${x.name_ar}: ${fmt(x.qty)} ${x.unit} | ${fmt(x.cost)} TZS`)]}
+  else lines=[`أطقم كاملة لعدد (${fmt(p.wells_count)}) بئر - ${p.date}`];
+  lines.push(`التكلفة التقديرية: ${fmt(p.total_cost)} TZS`);dialog('معلومة',lines.join('\n'),[['موافق',true,true]])};
+$('#addp').onclick=async()=>{
+  const partial=pmode()==='partial';const body={mode:pmode(),supplier:$('#psup').value,note:$('#pnote').value};
+  if(partial){body.items={};for(const i of document.querySelectorAll('#pitems input')){const t=i.value.trim();if(t==='')continue;const v=parseNum(t);
+      if(v===null){const it=S.items.find(x=>x.id==i.dataset.id);msg('الكمية غير صحيحة للصنف: '+it.name_ar,false);return}body.items[i.dataset.id]=v}}
+  else{const c=parseNum($('#pcount').value);if(c===null||c<1||c!==Math.floor(c)){msg('أدخل عدداً صحيحاً للآبار (1 أو أكثر).',false);return}body.count=c}
+  try{const r=await api('/api/inv/purchase',body);msg(partial?'تمت إضافة الأصناف المحددة إلى المخزن.':`تمت إضافة خامات عدد (${body.count}) بئر إلى المخزن.`);
+    $('#psup').value='';$('#pnote').value='';document.querySelectorAll('#pitems input').forEach(i=>i.value='0');await load()}catch(e){msg(e.message,false)}};
+
+// ---- 3. صرف ----
+function renderIssueForm(){
+  const tb=$('#issrows');if(tb.dataset.n==S.items.length)return;tb.dataset.n=S.items.length;resetIssue()}
+function resetIssue(){
+  $('#issrows').innerHTML=S.items.map(it=>`<tr data-id="${it.id}"><td class="c">${it.id}</td><td>${esc(it.name_ar)} (${esc(it.unit)})</td><td class="c"><input type="text" class="q" value="${plain(it.qty_per_well)}"></td><td><div class="src"><label><input type="radio" name="s${it.id}" value="${SRC_STORE}" checked> من المخزن (يُخصم)</label><label><input type="radio" name="s${it.id}" value="${SRC_VILLAGE}"> مساهمة أهل القرية (لا يُخصم)</label></div></td></tr>`).join('');
+  $('#contr').value='';selWell=null;$('#wq').value='';renderWellList()}
+const iso=t=>'\u2068'+t+'\u2069', ltr=t=>'\u2066'+t+'\u2069';
+function wlabel(w){return `${w.well_no?('رقم '+ltr(w.well_no)+' - '):''}${iso(w.well_name||'(بدون اسم)')}${w.village?' - '+iso(w.village):''}`}
+function renderWellList(){
+  const q=$('#wq').value.trim().toLowerCase();
+  const list=S.wells.filter(w=>!q||[w.well_no,w.well_name,w.village,w.area,w.imam].some(v=>String(v??'').toLowerCase().includes(q)));
+  $('#wlist').innerHTML=list.map(w=>`<button type="button" data-id="${w.id}" class="${w.id===selWell?'on':''}"><span class="no">${esc(w.well_no||'—')}</span><span>${esc(w.well_name||'(بدون اسم)')}</span><span class="muted">${esc(w.village||'')}${w.area?' / '+esc(w.area):''}</span></button>`).join('')||'<div class="muted" style="padding:12px">لا توجد نتائج.</div>';
+  const w=S.wells.find(x=>x.id===selWell);$('#wsel').innerHTML=w?`البئر المختار: <b>${esc(wlabel(w))}</b>`:'لم يتم اختيار بئر.'}
+$('#wq').oninput=renderWellList;
+$('#wlist').onclick=e=>{const b=e.target.closest('button');if(!b)return;selWell=+b.dataset.id;renderWellList()};
+$('#reg').onclick=async()=>{
+  const w=S.wells.find(x=>x.id===selWell);if(!w){msg('اختر بئراً من القائمة أولاً.',false);return}
+  const lines=[];let cost=0;
+  for(const tr of document.querySelectorAll('#issrows tr')){const id=+tr.dataset.id,it=S.items.find(x=>x.id===id);
+    const q=parseNum(tr.querySelector('.q').value),src=tr.querySelector('input[type=radio]:checked').value;
+    if(q===null){msg('الكمية غير صحيحة للصنف: '+it.name_ar,false);return}
+    if(src===SRC_STORE){if(it.stock+1e-9<q){msg(`الرصيد غير كافٍ للصنف: ${it.name_ar} (المتاح: ${fmt(it.stock)} | المطلوب: ${fmt(q)})`,false);return}cost+=Math.round(q*it.price*1e6)/1e6}
+    lines.push({id,qty:q,source:src})}
+  if(!lines.some(l=>l.qty>0)){msg('أدخل كمية لصنف واحد على الأقل.',false);return}
+  const ok=await dialog('تأكيد الصرف',`سيتم تسجيل صرف خامات للبئر (${wlabel(w)}) وخصم الأصناف المحددة من المخزن.\nالتكلفة على المؤسسة: ${fmt(cost)} TZS\nهل تريد المتابعة؟`,[['نعم',true,true],['لا',false]]);
+  if(!ok)return;
+  try{await api('/api/inv/issue',{well_id:w.id,contractor:$('#contr').value,lines});msg(`تم تسجيل صرف الخامات للبئر (${wlabel(w)}) وخصم خامات المخزن فقط.`);await load();resetIssue();wshow=S.issues.length-1;renderReport()}catch(e){msg(e.message,false)}};
+
+// ---- 4. تقارير ----
+let wshow=null;
+function renderReport(){
+  const sel=$('#wpick');
+  const ent=S.issues.map((is,i)=>{const w=S.wells.find(x=>x.id===is.well_id)||{};return {i,is,w,label:`${wlabel(w)} (${(is.date||'').slice(0,10).replace(/-/g,'.')})`}});
+  sel.innerHTML=ent.map(e=>`<option value="${e.i}">${esc(e.label)}</option>`).join('');
+  if(!ent.length){$('#winfo').textContent='لا توجد آبار مسجلة بعد.';$('#wrep').innerHTML='';return}
+  if(wshow===null||wshow>=ent.length)wshow=ent.length-1;
+  sel.value=wshow;const e=ent[wshow];
+  $('#winfo').textContent=`البئر: ${wlabel(e.w)} | المقاول: ${iso(e.is.contractor)} | التاريخ: ${ltr(e.is.date)} | إجمالي تكلفة المخزن: ${ltr(fmt(e.is.org_cost)+' TZS')}`;
+  $('#wrep').innerHTML=e.is.items.map((x,k)=>`<tr><td class="c">${k+1}</td><td>${esc(x.name_ar)}</td><td class="c">${fmt(x.qty)}</td><td>${esc(x.unit)}</td><td>${esc(x.source)}</td><td class="c">${fmt(x.cost)}</td></tr>`).join('')}
+$('#wpick').onchange=e=>{wshow=+e.target.value;renderReport()};
+load().then(()=>{wshow=null;renderReport()}).catch(e=>msg('تعذّر تحميل البيانات: '+e.message,false));
+</script>
+</body>
+</html>

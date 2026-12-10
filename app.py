@@ -31,6 +31,7 @@ AR_MONTHS = {"يناير": 1, "فبراير": 2, "مارس": 3, "أبريل": 4,
              "نوفمبر": 11, "ديسمبر": 12}
 
 app = Flask(__name__)
+app.config["DB"] = DB
 
 
 def db():
@@ -160,6 +161,9 @@ def export():
                      mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
+from inventory import bp as inventory_bp, init_inv  # noqa: E402
+app.register_blueprint(inventory_bp)
 init_db()
+init_inv(DB)
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)), debug=False)
