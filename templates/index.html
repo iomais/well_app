@@ -69,6 +69,11 @@ td.nm button:hover{color:var(--brand2)}
 button:disabled{opacity:.45;cursor:not-allowed}
 dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);width:min(680px,94vw);padding:0}
 dialog::backdrop{background:#0008}
+.hdiv{width:1px;align-self:stretch;background:#ffffff55;margin:2px 3px}
+#rback{width:min(560px,94vw)}
+#rback .rb{padding:16px 18px;line-height:2}
+#rback .warn{background:color-mix(in srgb,var(--bad) 12%,transparent);border:1px solid color-mix(in srgb,var(--bad) 35%,transparent);
+  color:var(--bad);border-radius:8px;padding:10px 12px;font-weight:700;margin-top:10px}
 .dh{padding:14px 18px;border-bottom:1px solid var(--line);font-weight:700}
 .form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;padding:16px 18px}
 .form label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute)}
@@ -99,7 +104,7 @@ th{font-size:12px}
 <header><div class="hin"><div>
   <h1>آبار مؤسسة أمة واحدة — مديرية كوندوا، دودوما</h1>
   <p>VISIMA VYA TAASISI YA UMMAT WAHID WILAYA YA KONDOA - DODOMA</p>
-</div><nav class="hnav"><a class="btn" href="/waitlist"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>قائمة الانتظار</span></a><a class="btn" href="/inventory"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l9-6 9 6v10H3z"/><path d="M8 20v-6h8v6"/><path d="M8 17h8"/></svg><span>المخزن</span></a></nav></div></header>
+</div><nav class="hnav"><a class="btn" href="/waitlist"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>قائمة الانتظار</span></a><a class="btn" href="/inventory"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l9-6 9 6v10H3z"/><path d="M8 20v-6h8v6"/><path d="M8 17h8"/></svg><span>المخزن</span></a><span class="hdiv"></span><button type="button" class="btn" id="bk" title="ينزّل ملف JSON فيه كل الداتا"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7 11l5 5 5-5"/><path d="M4 19h16"/></svg><span>نسخة احتياطية</span></button><button type="button" class="btn" id="rs" title="يرجّع الداتا من ملف JSON"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V8"/><path d="M7 12l5-5 5 5"/><path d="M4 4h16"/></svg><span>استرجاع نسخة احتياطية</span></button></nav></div></header>
 <main>
   <div id="stk"><div class="in">
   <div class="stats" id="stats"></div>
@@ -128,6 +133,13 @@ th{font-size:12px}
   <div class="form" id="fields"></div>
   <div class="df"><button class="primary" id="save" value="ok">حفظ</button><button value="cancel" formnovalidate>إلغاء</button></div>
 </form></dialog>
+
+<input type="file" id="rfile" accept="application/json,.json" hidden>
+<dialog id="rback">
+  <div class="dh">استرجاع نسخة احتياطية</div>
+  <div class="rb" id="rbody"></div>
+  <div class="df"><button class="primary danger" id="rgo">استرجاع واستبدال</button><button id="rno">إلغاء</button></div>
+</dialog>
 
 <script>
 const FIELDS = {{ fields|tojson }};
@@ -338,6 +350,36 @@ load().then(async()=>{
   try{const r=await fetch('/api/waitlist/'+encodeURIComponent(w)); if(!r.ok) return; const x=await r.json(); if(x.converted_at) return;
     openForm(null,{waitId:x.id,village:x.village,area:x.area,imam:x.imam,imam_phone:x.imam_phone,notes:x.notes})}catch(e){}
 });
+// ===== النسخة الاحتياطية: تنزيل واسترجاع =====
+$('#bk').onclick = () => { location.href = '/backup.json'; };
+$('#rs').onclick = () => { $('#rfile').value = ''; $('#rfile').click(); };
+$('#rfile').onchange = async () => {
+  const f = $('#rfile').files[0];
+  if (!f) return;
+  let j = null;
+  try { j = JSON.parse(await f.text()); } catch (e) { alert('الملف مش JSON صالح.'); return; }
+  const d = j && j.data;
+  if (!d || !Array.isArray(d.wells)) { alert('الملف مش نسخة احتياطية من الموقع.'); return; }
+  const n = a => Array.isArray(a) ? a.length : 0;
+  $('#rbody').innerHTML =
+    'الملف: <b>' + esc(f.name) + '</b><br>' +
+    'تاريخ النسخة: <b>' + esc(j.generated_at || '—') + '</b><br>' +
+    'فيه: <b>' + n(d.wells) + '</b> بئر، <b>' + n(d.waitlist) + '</b> سطر انتظار، <b>' + n(d.inventory) + '</b> صنف مخزن، <b>' +
+    n(d.purchases) + '</b> عملية شراء، <b>' + n(d.issues) + '</b> عملية صرف.' +
+    '<div class="warn">هيتم استبدال كل الداتا الحالية باللي في الملف. الخطوة دي مش بترجع تلقائياً.</div>';
+  $('#rback').showModal();
+  $('#rgo').onclick = async () => {
+    $('#rback').close();
+    try {
+      const r = await fetch('/backup/restore', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(j)});
+      const res = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(res.error || 'خطأ في الاسترجاع');
+      alert('تم الاسترجاع: ' + res.counts.wells + ' بئر، ' + res.counts.waitlist + ' سطر انتظار، ' + res.counts.inv_items + ' صنف.');
+      location.reload();
+    } catch (e) { alert(e.message); }
+  };
+  $('#rno').onclick = () => $('#rback').close();
+};
 </script>
 </body>
 </html>

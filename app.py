@@ -1,6 +1,6 @@
 """تطبيق ويب (Flask + SQLite) لإدارة آبار مؤسسة أمة واحدة - واجهة من اليمين لليسار."""
-import io, os, re, sqlite3, datetime as dt
-from flask import Flask, g, jsonify, render_template, request, send_file
+import io, json, os, re, sqlite3, datetime as dt
+from flask import Flask, Response, g, jsonify, render_template, request, send_file
 import openpyxl
 
 BASE = os.path.dirname(os.path.abspath(__file__))
@@ -159,6 +159,90 @@ def export():
     buf.seek(0)
     return send_file(buf, as_attachment=True, download_name="Wells.xlsx",
                      mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+# ===================== النسخة الاحتياطية (JSON) =====================
+
+BACKUP_TABLES = ["wells", "waitlist", "inv_items", "inv_purchases", "inv_purchase_items", "inv_issues", "inv_issue_items"]
+
+
+def _rows(con, table, where=None, args=()):
+    sql = "SELECT * FROM " + table + ((" WHERE " + where) if where else "") + " ORDER BY id"
+    return [dict(r) for r in con.execute(sql, args)]
+
+
+def _table_cols(con, table):
+    return [r[1] for r in con.execute("PRAGMA table_info(" + table + ")")]
+
+
+def _insert(con, table, row):
+    """يدخل صف من النسخة الاحتياطية، بياخد الأعمدة الموجودة في الجدول بس."""
+    cols = [c for c in _table_cols(con, table) if c in row]
+    if not cols:
+        return
+    con.execute("INSERT INTO %s (%s) VALUES (%s)" % (table, ",".join(cols), ",".join("?" * len(cols))),
+                [row[c] for c in cols])
+
+
+@app.get("/backup.json")
+def backup():
+    """ملف JSON فيه كل الداتا (الآبار، الانتظار، المخزن، المشتريات، الصرف بسطورهم)."""
+    con = db()
+    data = {
+        "wells": _rows(con, "wells"),
+        "waitlist": _rows(con, "waitlist"),
+        "inventory": _rows(con, "inv_items"),
+        "purchases": [{**p, "items": _rows(con, "inv_purchase_items", "purchase_id=?", (p["id"],))}
+                      for p in _rows(con, "inv_purchases")],
+        "issues": [{**i, "items": _rows(con, "inv_issue_items", "issue_id=?", (i["id"],))}
+                   for i in _rows(con, "inv_issues")],
+    }
+    now = dt.datetime.now()
+    payload = {
+        "app": "wells_app",
+        "format": 1,
+        "generated_at": now.strftime("%Y-%m-%d %H:%M"),
+        "counts": {k: len(v) for k, v in data.items()},
+        "data": data,
+    }
+    body = json.dumps(payload, ensure_ascii=False, indent=1)
+    name = "wells-backup-" + now.strftime("%Y-%m-%d-%H%M") + ".json"
+    return Response(body, mimetype="application/json; charset=utf-8",
+                    headers={"Content-Disposition": 'attachment; filename="%s"' % name})
+
+
+@app.post("/backup/restore")
+def restore():
+    """يستبدل كل الداتا باللي في الملف. بيرجع أعداد اللي اترجع."""
+    payload = request.get_json(force=True, silent=True) or {}
+    data = payload.get("data")
+    if payload.get("app") != "wells_app" or not isinstance(data, dict) or not isinstance(data.get("wells"), list):
+        return jsonify(error="الملف مش نسخة احتياطية صحيحة من الموقع."), 400
+    con = db()
+    try:
+        con.execute("BEGIN IMMEDIATE")
+        for t in ["inv_issue_items", "inv_issues", "inv_purchase_items", "inv_purchases", "inv_items", "waitlist", "wells"]:
+            con.execute("DELETE FROM " + t)
+        for w in data.get("wells") or []:
+            _insert(con, "wells", w)
+        for r in data.get("waitlist") or []:
+            _insert(con, "waitlist", r)
+        for r in data.get("inventory") or []:
+            _insert(con, "inv_items", r)
+        for p in data.get("purchases") or []:
+            _insert(con, "inv_purchases", {k: v for k, v in p.items() if k != "items"})
+            for ln in p.get("items") or []:
+                _insert(con, "inv_purchase_items", ln)
+        for i in data.get("issues") or []:
+            _insert(con, "inv_issues", {k: v for k, v in i.items() if k != "items"})
+            for ln in i.get("items") or []:
+                _insert(con, "inv_issue_items", ln)
+        con.commit()
+    except Exception as e:
+        con.rollback()
+        return jsonify(error="تعذّر الاسترجاع: " + str(e)), 500
+    counts = {t: con.execute("SELECT COUNT(*) FROM " + t).fetchone()[0] for t in BACKUP_TABLES}
+    return jsonify(ok=True, counts=counts)
 
 
 from inventory import bp as inventory_bp, init_inv  # noqa: E402
