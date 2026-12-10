@@ -26,9 +26,9 @@ input,select,textarea{font:inherit;color:var(--ink);background:var(--card);borde
 button,.btn{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:8px 14px;text-decoration:none;display:inline-block}
 .primary{background:var(--brand);border-color:var(--brand);color:#fff}
 .danger{color:var(--bad)}
-.tw{overflow:visible;width:max-content;min-width:100%;background:var(--card);border:1px solid var(--line);border-radius:10px}
+.tw{overflow:visible;width:100%;background:var(--card);border:1px solid var(--line);border-radius:10px}
 thead th:first-child{border-top-right-radius:10px}thead th:last-child{border-top-left-radius:10px}
-table{border-collapse:collapse;width:100%;min-width:760px}
+table{border-collapse:collapse;width:100%}
 th,td{padding:9px 10px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
 th{background:var(--bg);position:sticky;top:var(--sh,0px);z-index:3;cursor:pointer;font-weight:600;font-size:13px;user-select:none}
 tr:hover td{background:color-mix(in srgb,var(--brand) 6%,transparent)}
@@ -59,6 +59,22 @@ dialog::backdrop{background:#0008}
 .form input{width:100%}
 .df{padding:12px 18px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-start}
 .empty{padding:30px;text-align:center;color:var(--mute)}
+@media (max-width:1300px){
+main{padding:0 8px 10px}
+#stk{padding-top:8px}
+.stats{gap:6px;margin-bottom:8px}
+.stat{padding:7px 8px}
+.stat b{font-size:19px}.stat span{font-size:12px}
+.bar{gap:5px;margin-bottom:8px}
+.bar>*{min-width:0}
+input,select{padding:6px 6px;font-size:13px}
+button,.btn{padding:6px 8px;font-size:13px}
+th,td{padding:7px 5px;font-size:12.5px;white-space:normal}
+th{font-size:12px}
+.ltr,td a.ltr{white-space:nowrap}
+.badge{padding:2px 6px;font-size:11px}
+.acts button{padding:2px 6px;font-size:12px}
+}
 </style>
 </head>
 <body>
