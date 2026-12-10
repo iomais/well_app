@@ -48,6 +48,14 @@ td.nm button:hover{color:var(--brand2)}
 .sub{padding:0 18px;color:var(--mute);font-size:14px;display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:12px}
 .sub b{color:var(--ink);font-weight:600}
 .dh{display:flex;justify-content:space-between;align-items:center}
+#vgbox{position:relative}
+.selb{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;display:flex;align-items:center;gap:10px;justify-content:space-between;min-width:120px;white-space:nowrap}
+.selb::after{content:"";width:6px;height:6px;border:solid var(--ink);border-width:0 1.5px 1.5px 0;transform:rotate(45deg) translateY(-2px);flex:none}
+#vgp{position:absolute;top:calc(100% + 6px);inset-inline-start:0;z-index:5;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px;min-width:180px;box-shadow:0 8px 24px #0003;max-height:min(420px,calc(100vh - 260px));overflow-y:auto;overscroll-behavior:contain}
+#vgp[hidden]{display:none}
+#vgp button{display:block;width:100%;text-align:right;border:0;background:none;padding:7px 10px;border-radius:6px;font-size:14px;white-space:nowrap}
+#vgp button:hover{background:color-mix(in srgb,var(--brand) 10%,transparent)}
+#vgp button.on{background:color-mix(in srgb,var(--brand) 16%,transparent);font-weight:700}
 #colbox{position:relative}
 #colpanel{position:absolute;top:calc(100% + 6px);inset-inline-start:0;z-index:5;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:220px;box-shadow:0 8px 24px #0003;max-height:min(420px,calc(100vh - 260px));overflow-y:auto;overscroll-behavior:contain}
 #colpanel[hidden]{display:none}
@@ -71,7 +79,8 @@ main{padding:0 8px 10px}
 .stat b{font-size:19px}.stat span{font-size:12px}
 .bar{gap:5px;margin-bottom:8px}
 .bar>*{min-width:0}
-input,select{padding:6px 6px;font-size:13px}
+input,select,.selb{padding:6px 6px;font-size:13px}
+.selb{min-width:0;gap:6px}
 button,.btn{padding:6px 8px;font-size:13px}
 th,td{padding:7px 5px;font-size:12.5px;white-space:normal}
 th{font-size:12px}
@@ -91,7 +100,7 @@ th{font-size:12px}
   <div class="stats" id="stats"></div>
   <div class="bar">
     <input type="search" id="q" placeholder="بحث في كل الحقول (إمام، قرية، بئر، هاتف...)">
-    <select id="vg"><option value="">جميع القرى</option></select>
+    <div id="vgbox"><select id="vg" hidden><option value="">جميع القرى</option></select><button type="button" id="vgb" class="selb">جميع القرى</button><div id="vgp" hidden></div></div>
     <select id="st"><option value="">كل الحالات</option><option value="ok">مفتوح</option><option value="dr">قيد الحفر</option><option value="no">لم يبدأ</option></select>
     <div id="colbox"><button id="colbtn">الأعمدة ▾</button><div id="colpanel" hidden></div></div>
     <button id="undo" disabled>↶ تراجع</button>
@@ -167,7 +176,14 @@ function fillVillages(){
   const cur=$('#vg').value, vs=villages();
   $('#vg').innerHTML='<option value="">جميع القرى</option>'+vs.map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join('');
   $('#vg').value = vs.includes(cur)?cur:'';
+  syncVg();
 }
+function syncVg(){const v=$('#vg').value;$('#vgb').textContent=v||'جميع القرى';
+  $('#vgp').innerHTML=['',...villages()].map(x=>`<button type="button" data-v="${esc(x)}" class="${x===v?'on':''}">${esc(x||'جميع القرى')}</button>`).join('')}
+$('#vgb').onclick=e=>{e.stopPropagation();const p=$('#vgp');p.hidden=!p.hidden;if(!p.hidden){const on=p.querySelector('.on');if(on)p.scrollTop=on.offsetTop-p.clientHeight/2}};
+$('#vgp').onclick=e=>{const b=e.target.closest('button');if(!b)return;$('#vg').value=b.dataset.v;$('#vgp').hidden=true;$('#vg').dispatchEvent(new Event('change'));syncVg()};
+addEventListener('click',e=>{if(!e.target.closest('#vgbox'))$('#vgp').hidden=true});
+addEventListener('keydown',e=>{if(e.key==='Escape')$('#vgp').hidden=true});
 async function load(){ rows = await (await fetch('/api/wells')).json(); fillVillages(); render(); }
 function render(){
   const q=$('#q').value.trim().toLowerCase(), st=$('#st').value, vg=$('#vg').value;
