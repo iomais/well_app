@@ -171,7 +171,7 @@ function fillVillages(){
 async function load(){ rows = await (await fetch('/api/wells')).json(); fillVillages(); render(); }
 function render(){
   const q=$('#q').value.trim().toLowerCase(), st=$('#st').value, vg=$('#vg').value;
-  let list=rows.filter(r=>(!st||status(r)===st)&&(!vg||(r.village||'').trim()===vg)&&(!q||FIELDS.some(f=>String(r[f.key]??'').toLowerCase().includes(q))));
+  let list=rows.filter(r=>(!st||status(r)===st)&&(!vg||(r.village||'').trim()===vg)&&(!q||FIELDS.some(f=>f.type!=='date'&&f.key!=='location'&&String(r[f.key]??'').toLowerCase().includes(q))));
   if(sortKey) list.sort((a,b)=>{let x=a[sortKey],y=b[sortKey];if(x==null)return 1;if(y==null)return -1;return (typeof x==='number'&&typeof y==='number'?x-y:String(x).localeCompare(String(y),'ar'))*sortDir});
   $('#head').innerHTML='<th>م</th>'+mainCols().map(f=>`<th data-k="${f.key}" draggable="true" title="اسحب العمود يمين أو شمال لتغيير مكانه">${f.label}${sortKey===f.key?(sortDir>0?' ▲':' ▼'):''}</th>`).join('')+'<th>الحالة</th>';
   $('#body').innerHTML=list.map((r,i)=>`<tr><td>${i+1}</td>${mainCols().map(f=>f.key==='well_name'?`<td class="nm"><button data-c="${r.id}" title="عرض التفاصيل">${esc(r.well_name||'(بدون اسم)')}</button></td>`:`<td>${cell(r,f.key)}</td>`).join('')}
