@@ -220,6 +220,54 @@ def sync_pull_route():
     return jsonify(store.sync_pull())
 
 
+@app.get("/sync-config")
+def sync_config_page():
+    """صفحة فيها لينك الموقع وكود المزامنة، عشان تتنسخوا مرة واحدة في التطبيق.
+    محمية بنفس باسورد الموقع (قبل الطلب العام)."""
+    url = request.url_root.rstrip("/")
+    token = _sync_token()
+    html = """<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>إعدادات المزامنة</title>
+<style>
+:root{--g:#0f6b52;--line:#dfe7e2;--bg:#f6f8f7}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);font:15px/1.6 system-ui,"Segoe UI",Tahoma,sans-serif;color:#12211c}
+.wrap{max-width:520px;margin:0 auto;padding:22px 16px 40px}
+h1{font-size:17px;margin:0 0 4px}
+p.s{margin:0 0 18px;font-size:12.5px;opacity:.72}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
+.k{font-size:12px;opacity:.7;margin-bottom:6px}
+.v{display:flex;gap:8px;align-items:stretch}
+code{flex:1 1 auto;min-width:0;font:12.5px/1.5 ui-monospace,Menlo,Consolas,monospace;direction:ltr;text-align:left;background:#f2f5f4;border:1px solid var(--line);border-radius:9px;padding:9px 10px;overflow-wrap:anywhere}
+button{flex:0 0 auto;font:inherit;font-size:12.5px;padding:9px 12px;border-radius:9px;border:1px solid var(--g);background:var(--g);color:#fff;cursor:pointer}
+button.ghost{background:#fff;color:var(--g)}
+ol{margin:6px 0 0;padding-inline-start:18px;font-size:13px}
+li{margin-bottom:6px}
+</style></head><body><div class="wrap">
+<h1>إعدادات المزامنة</h1>
+<p class="s">انسخ الاتنين وحطّهم في التطبيق مرة واحدة من زرار «إعدادات».</p>
+<div class="card"><div class="k">لينك الموقع</div>
+  <div class="v"><code id="u">__URL__</code><button type="button" onclick="cp('u',this)">نسخ</button></div></div>
+<div class="card"><div class="k">كود المزامنة</div>
+  <div class="v"><code id="t">__TOKEN__</code><button type="button" onclick="cp('t',this)">نسخ</button></div></div>
+<div class="card"><div class="k">الخطوات في التطبيق</div>
+<ol><li>افتح التطبيق واضغط زرار «إعدادات».</li>
+<li>الصق لينك الموقع، وبعده كود المزامنة.</li>
+<li>اضغط «حفظ»، وبعدها زرار «مزامنة» هيشتغل.</li></ol></div>
+</div>
+<script>
+function cp(id, b){var el=document.getElementById(id);var txt=el.textContent;
+ var done=function(){var o=b.textContent;b.textContent='تم النسخ';setTimeout(function(){b.textContent=o;},1400);};
+ if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(done,done);}
+ else{var r=document.createRange();r.selectNodeContents(el);var s=window.getSelection();s.removeAllRanges();s.addRange(r);try{document.execCommand('copy');}catch(e){}done();}
+}
+</script></body></html>"""
+    html = html.replace("__URL__", url).replace("__TOKEN__", token)
+    return Response(html, mimetype="text/html")
+
+
 @app.post("/api/sync/push")
 def sync_push_route():
     if not _sync_allowed():
