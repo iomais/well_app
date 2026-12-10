@@ -16,7 +16,7 @@ FIELDS = [
     ("imam_phone", "رقم هاتف الإمام", "text"),
     ("location", "موقع البئر", "text"),
     ("cycle", "دورة المرور", "text"),
-    ("start_date", "تاريخ بداية الحفر", "date"),
+    ("start_date", "تاريخ الحفر", "date"),
     ("open_date", "تاريخ الافتتاح", "date"),
     ("depth", "العمق", "number"),
     ("last_visit", "تاريخ آخر مرور", "date"),
@@ -136,9 +136,12 @@ def export():
     ws = wb.active
     ws.title = "الآبار"
     ws.sheet_view.rightToLeft = True
-    ws.append(["م"] + [f[1] for f in FIELDS])
+    # اسم البئر جنب المسلسل في التصدير كمان
+    exp = ["well_name"] + [c for c in COLS if c != "well_name"]
+    lbl = {c: l for c, l, _ in FIELDS}
+    ws.append(["م"] + [lbl[c] for c in exp])
     for i, r in enumerate(db().execute("SELECT * FROM wells ORDER BY id"), 1):
-        ws.append([i] + [r[c] for c in COLS])
+        ws.append([i] + [r[c] for c in exp])
     for c in ws[1]:
         c.font = openpyxl.styles.Font(bold=True)
     for col in ws.columns:
