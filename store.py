@@ -398,11 +398,30 @@ def sync_pull():
     return out
 
 
+# المفتاح الطبيعي لكل مجموعة: بيمنع التكرار لو التطبيق قال "new" لصف موجود أصلاً
+NATURAL_KEY = {
+    WELLS: ("well_no", "village", "well_name"),
+    WAIT: ("village", "area", "imam", "visit_date"),
+    INV: ("name_ar", "name_en"),
+    PUR: ("date", "supplier", "note"),
+    ISS: ("well_id", "date", "contractor"),
+}
+
+
+def _nkey(coll, row):
+    return tuple(str(row.get(f) or "").strip() for f in NATURAL_KEY.get(coll, ()))
+
+
 def sync_push(rows):
     """بيرفع صفوف التطبيق. الصف الجديد (new) بياخد رقم جديد من السيرفر
-    وبيرجع في الخريطة عشان التطبيق يظبط رقمه المحلي."""
+    وبيرجع في الخريطة عشان التطبيق يظبط رقمه المحلي.
+    لو الصف الجديد مطابق لصف موجود بالفعل (نفس المفتاح الطبيعي) بنستخدم
+    الصف الموجود بدل ما نعمل نسخة تانية — ده اللي بيمنع التكرار في أول مزامنة."""
     changed, mapping = 0, {}
     for coll, fields in SYNC_FIELDS.items():
+        by_key = {}
+        for d in _live(coll):
+            by_key.setdefault(_nkey(coll, d), d)
         for r in (rows.get(coll) or []):
             try:
                 n = int(r.get("n") or 0)
@@ -414,9 +433,17 @@ def sync_push(rows):
             doc["updated_at"] = _now()
             doc["deleted"] = bool(r.get("deleted", False))
             if r.get("new"):
-                n = _next_n(coll)
-                uid = "%s-%d" % (SYNC_PREFIX[coll], n)
-                mapping.setdefault(coll, {})[str(r.get("n"))] = n
+                same = by_key.get(_nkey(coll, r))
+                if same is not None:
+                    # موجود بالفعل: نربط رقم التطبيق برقمه، ونحدّثه بالجديد بس
+                    n = _n(same)
+                    uid = same["uid"]
+                    mapping.setdefault(coll, {})[str(r.get("n"))] = n
+                else:
+                    n = _next_n(coll)
+                    uid = "%s-%d" % (SYNC_PREFIX[coll], n)
+                    mapping.setdefault(coll, {})[str(r.get("n"))] = n
+                    by_key[_nkey(coll, r)] = {"uid": uid, "n": n, **doc}
             else:
                 d = find_any(coll, n)
                 uid = d["uid"] if d else "%s-%d" % (SYNC_PREFIX[coll], n)

@@ -100,6 +100,9 @@ def _logged_in():
 
 @app.before_request
 def _require_login():
+    # مسارات المزامنة بتتحمي بتوكنها، ولازم تسمح بـOPTIONS (طلب المتصفح المبدئي) من غير دخول
+    if request.method == "OPTIONS" and request.path.startswith("/api/sync/"):
+        return None
     if not _password():
         return None
     if request.path in OPEN_PATHS or request.path.startswith("/static"):
@@ -198,6 +201,17 @@ def export():
 
 # ===================== النسخة الاحتياطية (JSON) =====================
 
+@app.after_request
+def _cors_sync(resp):
+    """التطبيق صفحته محلية (file://) فالمتصفح بيعمل طلب مبدئي ويحتاج سماح من السيرفر."""
+    if request.path.startswith("/api/sync/"):
+        resp.headers["Access-Control-Allow-Origin"] = "*"
+        resp.headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type"
+        resp.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+        resp.headers["Access-Control-Max-Age"] = "86400"
+    return resp
+
+
 # ===================== المزامنة مع تطبيق الأندرويد =====================
 # محمية بتوكن بسيط (متغير البيئة SYNC_TOKEN). مش مفتاح الخدمة ولا باسورد المستخدمين.
 
@@ -229,7 +243,7 @@ def sync_config_page():
     html = """<!doctype html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>إعدادات المزامنة</title>
+<title>كود المزامنة — آبار أمة واحدة</title>
 <style>
 :root{--g:#0f6b52;--line:#dfe7e2;--bg:#f6f8f7}
 *{box-sizing:border-box}
@@ -244,10 +258,12 @@ code{flex:1 1 auto;min-width:0;font:12.5px/1.5 ui-monospace,Menlo,Consolas,monos
 button{flex:0 0 auto;font:inherit;font-size:12.5px;padding:9px 12px;border-radius:9px;border:1px solid var(--g);background:var(--g);color:#fff;cursor:pointer}
 button.ghost{background:#fff;color:var(--g)}
 ol{margin:6px 0 0;padding-inline-start:18px;font-size:13px}
+a.back{display:inline-block;margin-bottom:10px;font-size:12.5px;color:var(--g);text-decoration:none}
 li{margin-bottom:6px}
 </style></head><body><div class="wrap">
-<h1>إعدادات المزامنة</h1>
-<p class="s">انسخ الاتنين وحطّهم في التطبيق مرة واحدة من زرار «إعدادات».</p>
+<a class="back" href="/">↩ رجوع للآبار</a>
+<h1>كود المزامنة</h1>
+<p class="s">دي البيانات اللي التطبيق محتاجها مرة واحدة. انسخ الاتنين وحطّهم في التطبيق من زرار «إعدادات».</p>
 <div class="card"><div class="k">لينك الموقع</div>
   <div class="v"><code id="u">__URL__</code><button type="button" onclick="cp('u',this)">نسخ</button></div></div>
 <div class="card"><div class="k">كود المزامنة</div>
