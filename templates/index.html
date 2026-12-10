@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>آبار مؤسسة أمة واحدة</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f4f6f5;--card:#fff;--ink:#17302a;--mute:#66796f;--line:#dfe6e2;--brand:#0f6b57;--brand2:#0b5646;--warn:#b7791f;--bad:#b83a3a;--ok:#1f8a5b}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1a17;--card:#17251f;--ink:#e6f0ec;--mute:#93a79d;--line:#2a3d35;--brand:#2fae8f;--brand2:#3cc4a3}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Cairo,Tahoma,sans-serif;font-size:15px}
+header{background:var(--brand);color:#fff;padding:18px 20px}
+header h1{margin:0;font-size:20px}header p{margin:4px 0 0;opacity:.85;font-size:13px}
+main{max-width:1400px;margin:0 auto;padding:16px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:14px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.stat b{display:block;font-size:24px;color:var(--brand)}.stat span{color:var(--mute);font-size:13px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+input,select,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.bar input[type=search]{flex:1;min-width:200px}
+button,.btn{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:8px 14px;text-decoration:none;display:inline-block}
+.primary{background:var(--brand);border-color:var(--brand);color:#fff}
+.danger{color:var(--bad)}
+.tw{overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;min-width:760px}
+th,td{padding:9px 10px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th{background:var(--bg);position:sticky;top:0;cursor:pointer;font-weight:600;font-size:13px;user-select:none}
+tr:hover td{background:color-mix(in srgb,var(--brand) 6%,transparent)}
+.badge{padding:2px 9px;border-radius:99px;font-size:12px;color:#fff}
+.b-ok{background:var(--ok)}.b-dr{background:var(--warn)}.b-no{background:#8a9a93}
+.ltr{direction:ltr;unicode-bidi:embed;display:inline-block}
+a{color:var(--brand)}
+.acts button{padding:3px 9px;font-size:13px}
+td.nm button{all:unset;cursor:pointer;color:var(--brand);font-weight:700;text-decoration:underline dotted;text-underline-offset:4px}
+td.nm button:hover{color:var(--brand2)}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;padding:16px 18px}
+.kv div{background:var(--bg);border-radius:8px;padding:9px 12px}.kv small{display:block;color:var(--mute);font-size:12px}
+.sub{padding:0 18px;color:var(--mute);font-size:14px;display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:12px}
+.sub b{color:var(--ink);font-weight:600}
+.dh{display:flex;justify-content:space-between;align-items:center}
+#colbox{position:relative}
+#colpanel{position:absolute;top:calc(100% + 6px);inset-inline-start:0;z-index:5;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:220px;box-shadow:0 8px 24px #0003}
+#colpanel[hidden]{display:none}
+#colpanel label{display:flex;gap:8px;align-items:center;padding:4px 0;cursor:pointer}
+#colpanel input{accent-color:var(--brand)}
+#colpanel .rs{margin-top:8px;width:100%;font-size:13px}
+button:disabled{opacity:.45;cursor:not-allowed}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);width:min(680px,94vw);padding:0}
+dialog::backdrop{background:#0008}
+.dh{padding:14px 18px;border-bottom:1px solid var(--line);font-weight:700}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;padding:16px 18px}
+.form label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute)}
+.form input{width:100%}
+.df{padding:12px 18px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-start}
+.empty{padding:30px;text-align:center;color:var(--mute)}
+</style>
+</head>
+<body>
+<header>
+  <h1>آبار مؤسسة أمة واحدة — مديرية كوندوا، دودوما</h1>
+  <p>VISIMA VYA TAASISI YA UMMAT WAHID WILAYA YA KONDOA - DODOMA</p>
+</header>
+<main>
+  <div class="stats" id="stats"></div>
+  <div class="bar">
+    <input type="search" id="q" placeholder="بحث في كل الحقول (إمام، قرية، بئر، هاتف...)">
+    <select id="st"><option value="">كل الحالات</option><option value="ok">مفتوح</option><option value="dr">قيد الحفر</option><option value="no">لم يبدأ</option></select>
+    <div id="colbox"><button id="colbtn">الأعمدة ▾</button><div id="colpanel" hidden></div></div>
+    <button id="undo" disabled>↶ تراجع</button>
+    <button class="primary" id="add">+ إضافة بئر</button>
+    <a class="btn" href="/export.xlsx">تصدير Excel</a>
+  </div>
+  <div class="tw"><table><thead><tr id="head"></tr></thead><tbody id="body"></tbody></table><div id="none" class="empty" hidden>لا توجد نتائج</div></div>
+</main>
+
+<dialog id="card"><div>
+  <div class="dh"><span id="ct"></span><span id="cb"></span></div>
+  <div class="sub" id="cs"></div>
+  <div class="kv" id="ck"></div>
+  <div class="df"><button class="primary" id="ce">تعديل</button><button class="danger" id="cd">حذف</button><button id="cx">إغلاق</button></div>
+</div></dialog>
+
+<dialog id="dlg"><form method="dialog" id="f">
+  <div class="dh" id="dt"></div>
+  <div class="form" id="fields"></div>
+  <div class="df"><button class="primary" id="save" value="ok">حفظ</button><button value="cancel" formnovalidate>إلغاء</button></div>
+</form></dialog>
+
+<script>
+const FIELDS = {{ fields|tojson }};
+const PRIMARY = ['well_name','well_no','village','imam','imam_phone'];
+let visible = (()=>{try{const v=JSON.parse(localStorage.getItem('cols'));if(Array.isArray(v))return v}catch(e){}return PRIMARY})();
+const saveCols=()=>{try{localStorage.setItem('cols',JSON.stringify(visible))}catch(e){}};
+const mainCols=()=>FIELDS.filter(f=>f.key==='well_name'||visible.includes(f.key));
+let rows = [], sortKey = null, sortDir = 1, editId = null;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const status = r => r.open_date ? 'ok' : (r.start_date ? 'dr' : 'no');
+const SLABEL = {ok:'مفتوح', dr:'قيد الحفر', no:'لم يبدأ'};
+
+function dms(s){ // 4°53'28.1"S 35°52'07.2"E -> {lat,lng}
+  const m=[...String(s||'').matchAll(/(\d+)°(\d+)'([\d.]+)"([NSEW])/g)];
+  if(m.length<2) return null;
+  const c=x=>{let v=+x[1]+x[2]/60+x[3]/3600; return 'SW'.includes(x[4])?-v:v};
+  return {lat:c(m[0]),lng:c(m[1])};
+}
+function cell(r,k){
+  const v=r[k]; if(v==null||v==='') return '<span style="color:var(--mute)">—</span>';
+  if(k==='location'){const p=dms(v); return p?`<a class="ltr" target="_blank" href="https://www.google.com/maps?q=${p.lat},${p.lng}">${esc(v)}</a>`:esc(v)}
+  if(k.includes('phone')) return `<a class="ltr" href="tel:${esc(v)}">${esc(v)}</a>`;
+  if(k==='depth') return esc(v)+' م';
+  if(/date|visit/.test(k)) return `<span class="ltr">${esc(v)}</span>`;
+  if(k==='well_no') return `<span class="ltr">${esc(v)}</span>`;
+  return esc(v);
+}
+async function load(){ rows = await (await fetch('/api/wells')).json(); render(); }
+function render(){
+  const q=$('#q').value.trim().toLowerCase(), st=$('#st').value;
+  let list=rows.filter(r=>(!st||status(r)===st)&&(!q||FIELDS.some(f=>String(r[f.key]??'').toLowerCase().includes(q))));
+  if(sortKey) list.sort((a,b)=>{let x=a[sortKey],y=b[sortKey];if(x==null)return 1;if(y==null)return -1;return (typeof x==='number'&&typeof y==='number'?x-y:String(x).localeCompare(String(y),'ar'))*sortDir});
+  $('#head').innerHTML='<th>م</th>'+mainCols().map(f=>`<th data-k="${f.key}">${f.label}${sortKey===f.key?(sortDir>0?' ▲':' ▼'):''}</th>`).join('')+'<th>الحالة</th>';
+  $('#body').innerHTML=list.map((r,i)=>`<tr><td>${i+1}</td>${mainCols().map(f=>f.key==='well_name'?`<td class="nm"><button data-c="${r.id}" title="عرض التفاصيل">${esc(r.well_name||'(بدون اسم)')}</button></td>`:`<td>${cell(r,f.key)}</td>`).join('')}
+    <td><span class="badge b-${status(r)}">${SLABEL[status(r)]}</span></td></tr>`).join('');
+  $('#none').hidden=list.length>0;
+  const c=s=>rows.filter(r=>status(r)===s).length, depths=rows.map(r=>r.depth).filter(Boolean);
+  $('#stats').innerHTML=[['إجمالي الآبار',rows.length],['عدد القرى',new Set(rows.map(r=>(r.village||'').trim().toLowerCase()).filter(Boolean)).size],['مفتوحة',c('ok')],['قيد الحفر',c('dr')],['لم تبدأ',c('no')],
+    ['متوسط العمق',depths.length?Math.round(depths.reduce((a,b)=>a+b,0)/depths.length)+' م':'—']]
+    .map(([l,v])=>`<div class="stat"><b>${v}</b><span>${l}</span></div>`).join('');
+}
+function openForm(r){
+  editId=r?r.id:null; $('#dt').textContent=r?'تعديل بئر':'إضافة بئر جديد';
+  $('#fields').innerHTML=FIELDS.map(f=>`<label>${f.label}<input name="${f.key}" type="${f.type==='number'?'number':f.type}" ${f.type==='number'?'step="any"':''} value="${esc(r?r[f.key]:'')}" ${/phone|well_no|location/.test(f.key)?'dir="ltr" style="text-align:right"':''}></label>`).join('');
+  $('#dlg').showModal();
+}
+const undoStack=[];
+function pushUndo(label,fn){undoStack.push({label,fn});updUndo()}
+function updUndo(){const u=$('#undo');u.disabled=!undoStack.length;u.title=undoStack.length?'تراجع عن: '+undoStack[undoStack.length-1].label:''}
+const J=(m,u,b)=>fetch(u,{method:m,headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});
+const strip=r=>{const o={};FIELDS.forEach(f=>o[f.key]=r[f.key]);return o};
+$('#f').addEventListener('submit',async e=>{
+  if(e.submitter.value!=='ok') return;
+  const body=Object.fromEntries(new FormData($('#f')));
+  if(editId){
+    const prev=strip(rows.find(r=>r.id==editId)), id=editId;
+    await J('PUT','/api/wells/'+id,body);
+    pushUndo('تعديل بئر',async()=>{await J('PUT','/api/wells/'+id,prev)});
+  }else{
+    const res=await (await J('POST','/api/wells',body)).json();
+    pushUndo('إضافة بئر',async()=>{await fetch('/api/wells/'+res.id,{method:'DELETE'})});
+  }
+  load();
+});
+async function deleteWell(id){
+  const prev={...strip(rows.find(r=>r.id==id)),id};
+  await fetch('/api/wells/'+id,{method:'DELETE'});
+  pushUndo('حذف بئر',async()=>{await J('POST','/api/wells',prev)});
+  load();
+}
+async function doUndo(){
+  const a=undoStack.pop(); if(!a) return;
+  await a.fn(); updUndo(); load();
+}
+$('#undo').onclick=doUndo;
+document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='z'&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName)){e.preventDefault();doUndo()}});
+// اختيار الأعمدة
+function buildPanel(){
+  $('#colpanel').innerHTML=FIELDS.map(f=>`<label><input type="checkbox" data-k="${f.key}" ${f.key==='well_name'?'checked disabled':(visible.includes(f.key)?'checked':'')}>${f.label}</label>`).join('')+'<button class="rs" id="rs">الأعمدة الافتراضية</button>';
+}
+buildPanel();
+$('#colbtn').onclick=e=>{e.stopPropagation();$('#colpanel').hidden=!$('#colpanel').hidden};
+$('#colpanel').onclick=e=>{e.stopPropagation();if(e.target.id==='rs'){visible=[...PRIMARY];saveCols();buildPanel();render()}};
+document.addEventListener('click',()=>$('#colpanel').hidden=true);
+$('#colpanel').onchange=e=>{const k=e.target.dataset.k;visible=e.target.checked?[...visible,k]:visible.filter(x=>x!==k);saveCols();render()};
+$('#add').onclick=()=>openForm(null);
+$('#q').oninput=$('#st').onchange=render;
+$('#head').onclick=e=>{const k=e.target.dataset.k; if(!k)return; sortDir=sortKey===k?-sortDir:1; sortKey=k; render()};
+let cardId=null;
+function showCard(id){
+  const r=rows.find(x=>x.id==id); if(!r) return; cardId=id;
+  $('#ct').textContent=r.well_name||'(بدون اسم)';
+  $('#cb').innerHTML=`<span class="badge b-${status(r)}">${SLABEL[status(r)]}</span>`;
+  $('#cs').innerHTML='';
+  $('#ck').innerHTML=FIELDS.filter(f=>f.key!=='well_name').map(f=>`<div><small>${f.label}</small>${cell(r,f.key)}</div>`).join('');
+  $('#card').showModal();
+}
+$('#body').onclick=e=>{const b=e.target.closest('[data-c]'); if(b) showCard(b.dataset.c)};
+$('#cx').onclick=()=>$('#card').close();
+$('#ce').onclick=()=>{const r=rows.find(x=>x.id==cardId); $('#card').close(); openForm(r)};
+$('#cd').onclick=async()=>{ if(confirm('هل تريد حذف هذا البئر؟ (يمكن التراجع عنه)')){$('#card').close(); await deleteWell(cardId)} };
+load();
+</script>
+</body>
+</html>
