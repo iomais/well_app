@@ -162,8 +162,11 @@ def export():
 
 
 from inventory import bp as inventory_bp, init_inv  # noqa: E402
+from waitlist import bp as waitlist_bp, init_wait  # noqa: E402
 app.register_blueprint(inventory_bp)
+app.register_blueprint(waitlist_bp)
 init_db()
 init_inv(DB)
+init_wait(DB)
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)), debug=False)

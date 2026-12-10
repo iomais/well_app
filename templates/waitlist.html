@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>قائمة الانتظار - آبار مؤسسة أمة واحدة</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f4f6f5;--card:#fff;--ink:#17302a;--mute:#66796f;--line:#dfe6e2;--brand:#0f6b57;--brand2:#0b5646;--warn:#b7791f;--bad:#b83a3a;--ok:#1f8a5b}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1a17;--card:#17251f;--ink:#e6f0ec;--mute:#93a79d;--line:#2a3d35;--brand:#2fae8f;--brand2:#3cc4a3}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Cairo,Tahoma,sans-serif;font-size:15px}
+header{background:var(--brand);color:#fff;padding:18px 20px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+header h1{margin:0;font-size:20px}header p{margin:4px 0 0;opacity:.85;font-size:13px}
+header a{color:#fff;border:1px solid #fff8;border-radius:8px;padding:6px 14px;text-decoration:none;white-space:nowrap}
+main{max-width:1400px;margin:0 auto;padding:16px}
+input,select,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+button,.btn{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:8px 14px;text-decoration:none;display:inline-block}
+button:disabled{opacity:.45;cursor:not-allowed}
+.primary{background:var(--brand);border-color:var(--brand);color:#fff}
+
+.box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:14px}
+.box h3{margin:0 0 10px;font-size:15px;color:var(--brand)}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.form label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute)}
+.form input,.form textarea{width:100%}
+.form .wide{grid-column:1/-1}
+.tw{background:var(--card);border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%}
+th,td{padding:9px 8px;text-align:right;border-bottom:1px solid var(--line);vertical-align:middle}
+th{background:var(--bg);font-weight:600;font-size:13px}
+td.c,th.c{text-align:center}
+tr.done td{opacity:.6;background:color-mix(in srgb,var(--mute) 8%,transparent)}
+.badge{padding:2px 9px;border-radius:99px;font-size:12px;color:#fff;background:#8a9a93;white-space:nowrap}
+.pr{display:inline-block;min-width:28px;padding:2px 8px;border-radius:99px;background:var(--brand);color:#fff;font-weight:700}
+.ltr{direction:ltr;unicode-bidi:embed;display:inline-block}
+td.n{max-width:220px}
+#msg{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:20;max-width:min(560px,92vw);padding:10px 16px;border-radius:10px;color:#fff;box-shadow:0 8px 24px #0004;display:none}
+#msg.ok{background:var(--ok)}#msg.bad{background:var(--bad)}
+.empty{padding:26px;text-align:center;color:var(--mute)}
+@media (max-width:1300px){main{padding:8px}th,td{padding:7px 5px;font-size:12.5px}th{font-size:12px}.box{padding:10px 12px}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>قائمة الانتظار - قرى تحتاج مياه</h1>
+    <p>قرى اتزارت وتستاهل بئر ولسه ما اتفقناش معاها</p>
+  </div>
+  <a href="/">← قائمة الآبار</a>
+</header>
+<div id="msg"></div>
+<main>
+  <form class="box" id="f">
+    <h3>إضافة قرية للانتظار</h3>
+    <div class="form">
+      <label>اسم القرية *<input name="village" required></label>
+      <label>اسم الحي<input name="area"></label>
+      <label>تاريخ الزيارة<input name="visit_date" type="date"></label>
+      <label>مين زارها<input name="visited_by"></label>
+      <label>اسم الإمام<input name="imam"></label>
+      <label>رقم هاتف الإمام<input name="imam_phone" dir="ltr" style="text-align:right"></label>
+      <label>رقم هاتف المرشد<input name="guide_phone" dir="ltr" style="text-align:right"></label>
+      <label>الأولوية (1 إلى 10)<input name="priority" type="number" min="1" max="10" step="1"></label>
+      <label class="wide">ملاحظات<textarea name="notes" rows="2"></textarea></label>
+    </div>
+    <div style="margin-top:12px"><button class="primary" type="submit">إضافة للقائمة</button></div>
+  </form>
+  <div class="tw"><table>
+    <thead><tr><th class="c">الأولوية</th><th>اسم القرية</th><th>اسم الحي</th><th>تاريخ الزيارة</th><th>مين زارها</th><th>اسم الإمام</th><th>هاتف الإمام</th><th>هاتف المرشد</th><th>ملاحظات</th><th class="c"></th></tr></thead>
+    <tbody id="body"></tbody>
+  </table><div id="none" class="empty" hidden>القائمة فاضية.</div></div>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const dash='<span style="color:var(--mute)">—</span>';
+const v=x=>x==null||x===''?dash:esc(x);
+let msgT;function msg(t,ok=true){const m=$('#msg');m.textContent=t;m.className=ok?'ok':'bad';m.style.display='block';clearTimeout(msgT);msgT=setTimeout(()=>m.style.display='none',ok?3000:6000)}
+async function load(){
+  const rows=await (await fetch('/api/waitlist')).json();
+  $('#none').hidden=rows.length>0;
+  $('#body').innerHTML=rows.map(r=>{const done=!!r.converted_at;
+    const ph=x=>x?`<a class="ltr" href="tel:${esc(x)}">${esc(x)}</a>`:dash;
+    return `<tr class="${done?'done':''}"><td class="c">${r.priority!=null?`<span class="pr">${r.priority}</span>`:dash}</td><td><b>${esc(r.village)}</b></td><td>${v(r.area)}</td><td>${r.visit_date?`<span class="ltr">${esc(r.visit_date)}</span>`:dash}</td><td>${v(r.visited_by)}</td><td>${v(r.imam)}</td><td>${ph(r.imam_phone)}</td><td>${ph(r.guide_phone)}</td><td class="n">${v(r.notes)}</td><td class="c">${done?`<span class="badge" title="${esc(r.converted_at)}">اتحولت${r.well_name?' - '+esc(r.well_name):''}</span>`:`<a class="btn primary" href="/?from_wait=${r.id}">بدء العمل</a>`}</td></tr>`}).join('')}
+$('#f').addEventListener('submit',async e=>{e.preventDefault();
+  const body=Object.fromEntries(new FormData($('#f')));
+  const r=await fetch('/api/waitlist',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok){msg(j.error||'خطأ',false);return}
+  $('#f').reset();msg('اتضافت للقائمة');load()});
+load();
+</script>
+</body>
+</html>

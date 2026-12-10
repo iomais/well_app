@@ -107,6 +107,7 @@ th{font-size:12px}
     <button class="primary" id="add">+ إضافة بئر</button>
     <a class="btn" href="/export.xlsx">تصدير Excel</a>
     <a class="btn" href="/inventory">المخزن</a>
+    <a class="btn" href="/waitlist">قائمة الانتظار</a>
   </div>
   </div></div>
   <div class="tw"><table><thead><tr id="head"></tr></thead><tbody id="body"></tbody></table><div id="none" class="empty" hidden>لا توجد نتائج</div></div>
@@ -150,7 +151,7 @@ let order = (()=>{
 })();
 const saveOrder=()=>{try{localStorage.setItem('ord',JSON.stringify(order))}catch(e){}};
 const mainCols=()=>order.filter(k=>k==='well_name'||visible.includes(k)).map(k=>FIELDS.find(f=>f.key===k)).filter(Boolean);
-let rows = [], sortKey = null, sortDir = 1, editId = null;
+let rows = [], sortKey = null, sortDir = 1, editId = null, waitId = null;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const status = r => r.open_date ? 'ok' : (r.start_date ? 'dr' : 'no');
@@ -199,11 +200,12 @@ function render(){
     ['متوسط العمق',depths.length?Math.round(depths.reduce((a,b)=>a+b,0)/depths.length)+' م':'—']]
     .map(([l,v])=>`<div class="stat"><b>${v}</b><span>${l}</span></div>`).join('');
 }
-function openForm(r){
+function openForm(r,pre){
+  const src=r||pre||null; waitId=pre?pre.waitId:null;
   editId=r?r.id:null; $('#dt').textContent=r?'تعديل بئر':'إضافة بئر جديد';
   $('#fields').innerHTML=FIELDS.map(f=>f.key==='notes'
-    ? `<label>${f.label}<textarea name="notes" rows="3" style="width:100%">${esc(r?r[f.key]:'')}</textarea></label>`
-    : `<label>${f.label}<input name="${f.key}" type="${f.type==='number'?'number':f.type}" ${f.type==='number'?'step="any"':''} value="${esc(r?r[f.key]:'')}" ${/phone|well_no|location/.test(f.key)?'dir="ltr" style="text-align:right"':''}></label>`).join('');
+    ? `<label>${f.label}<textarea name="notes" rows="3" style="width:100%">${esc(src?src[f.key]:'')}</textarea></label>`
+    : `<label>${f.label}<input name="${f.key}" type="${f.type==='number'?'number':f.type}" ${f.type==='number'?'step="any"':''} value="${esc(src?src[f.key]:'')}" ${/phone|well_no|location/.test(f.key)?'dir="ltr" style="text-align:right"':''}></label>`).join('');
   $('#dlg').showModal();
 }
 const undoStack=[];
@@ -220,7 +222,9 @@ $('#f').addEventListener('submit',async e=>{
     pushUndo('تعديل بئر',async()=>{await J('PUT','/api/wells/'+id,prev)});
   }else{
     const res=await (await J('POST','/api/wells',body)).json();
-    pushUndo('إضافة بئر',async()=>{await fetch('/api/wells/'+res.id,{method:'DELETE'})});
+    const wid=waitId; waitId=null;
+    if(wid) await J('POST','/api/waitlist/'+wid+'/convert',{well_id:res.id});
+    pushUndo('إضافة بئر',async()=>{await fetch('/api/wells/'+res.id,{method:'DELETE'}); if(wid) await J('POST','/api/waitlist/'+wid+'/unconvert')});
   }
   load();
 });
@@ -325,7 +329,12 @@ $('#ck').onclick=async e=>{
 $('#cx').onclick=()=>$('#card').close();
 $('#ce').onclick=()=>{const r=rows.find(x=>x.id==cardId); $('#card').close(); openForm(r)};
 $('#cd').onclick=async()=>{ if(confirm('هل تريد حذف هذا البئر؟ (يمكن التراجع عنه)')){$('#card').close(); await deleteWell(cardId)} };
-load();
+load().then(async()=>{
+  const w=new URLSearchParams(location.search).get('from_wait'); if(!w) return;
+  history.replaceState(null,'','/');
+  try{const r=await fetch('/api/waitlist/'+encodeURIComponent(w)); if(!r.ok) return; const x=await r.json(); if(x.converted_at) return;
+    openForm(null,{waitId:x.id,village:x.village,area:x.area,imam:x.imam,imam_phone:x.imam_phone,notes:x.notes})}catch(e){}
+});
 </script>
 </body>
 </html>
