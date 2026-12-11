@@ -391,18 +391,40 @@ load().then(async()=>{
 });
 // ===== النسخة الاحتياطية: تنزيل واسترجاع =====
 $('#bk').onclick = () => { location.href = '/backup.json'; };
+// تقرا أي صيغة نسخة احتياطية (الموقع أو التطبيق) وترجّع {wells,waitlist,inventory,purchases,issues}
+function bkData(j) {
+  if (!j || typeof j !== 'object') return null;
+  const arr = a => Array.isArray(a) ? a : [];
+  if (j.data && Array.isArray(j.data.wells)) {
+    const d = j.data;
+    return {wells: arr(d.wells), waitlist: arr(d.waitlist), inventory: arr(d.inventory),
+            purchases: arr(d.purchases), issues: arr(d.issues)};
+  }
+  if (Array.isArray(j.wells)) {   // صيغة التطبيق القديمة: جداول مسطّحة
+    const pur = arr(j.inv_purchases).map(r => Object.assign({}, r));
+    const iss = arr(j.inv_issues).map(r => Object.assign({}, r));
+    const pi = arr(j.inv_purchase_items), ii = arr(j.inv_issue_items);
+    pur.forEach(r => { if (!arr(r.items).length) r.items = pi.filter(x => String(x.purchase_id) === String(r.id)); });
+    iss.forEach(r => { if (!arr(r.items).length) r.items = ii.filter(x => String(x.issue_id) === String(r.id)); });
+    return {wells: arr(j.wells), waitlist: arr(j.waitlist), inventory: arr(j.inv_items), purchases: pur, issues: iss};
+  }
+  return null;
+}
+
 $('#rs').onclick = () => { $('#rfile').value = ''; $('#rfile').click(); };
 $('#rfile').onchange = async () => {
   const f = $('#rfile').files[0];
   if (!f) return;
   let j = null;
   try { j = JSON.parse(await f.text()); } catch (e) { alert('الملف مش JSON صالح.'); return; }
-  const d = j && j.data;
-  if (!d || !Array.isArray(d.wells)) { alert('الملف مش نسخة احتياطية من الموقع.'); return; }
+  // بنقبل نسخة الموقع ونسخة التطبيق (الجديدة والصيغة القديمة المسطّحة)
+  const d = bkData(j);
+  if (!d) { alert('الملف مش نسخة احتياطية مفهومة — لا من الموقع ولا من التطبيق.'); return; }
   const n = a => Array.isArray(a) ? a.length : 0;
   $('#rbody').innerHTML =
     'الملف: <b>' + esc(f.name) + '</b><br>' +
-    'تاريخ النسخة: <b>' + esc(j.generated_at || '—') + '</b><br>' +
+    'تاريخ النسخة: <b>' + esc(j.generated_at || j.at || '—') + '</b>' +
+    (j.source ? ' — من <b>' + esc(j.source === 'android' ? 'التطبيق' : 'الموقع') + '</b>' : '') + '<br>' +
     'فيه: <b>' + n(d.wells) + '</b> بئر، <b>' + n(d.waitlist) + '</b> سطر انتظار، <b>' + n(d.inventory) + '</b> صنف مخزن، <b>' +
     n(d.purchases) + '</b> عملية شراء، <b>' + n(d.issues) + '</b> عملية صرف.' +
     '<div class="warn">هيتم استبدال كل الداتا الحالية باللي في الملف. الخطوة دي مش بترجع تلقائياً.</div>';
@@ -413,7 +435,10 @@ $('#rfile').onchange = async () => {
       const r = await fetch('/backup/restore', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(j)});
       const res = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(res.error || 'خطأ في الاسترجاع');
-      alert('تم الاسترجاع: ' + res.counts.wells + ' بئر، ' + res.counts.waitlist + ' سطر انتظار، ' + res.counts.inv_items + ' صنف.');
+      const c = res.counts || {};
+      alert('تم الاسترجاع: ' + (c.wells || 0) + ' بئر، ' + (c.waitlist || 0) + ' سطر انتظار، ' + (c.inventory || 0) + ' صنف مخزن، '
+        + (c.purchases || 0) + ' عملية شراء، ' + (c.issues || 0) + ' عملية صرف.'
+        + (res.before ? '\n\nنسخة الداتا القديمة محفوظة في: ' + res.before : ''));
       location.reload();
     } catch (e) { alert(e.message); }
   };

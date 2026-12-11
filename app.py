@@ -329,35 +329,127 @@ def sync_push_route():
         return jsonify(error="تعذّر الحفظ: " + str(e)), 500
 
 
+# ===================== النسخ الاحتياطي =====================
+# صيغة واحدة (format 2) بيكتبها ويقراها الموقع والتطبيق:
+#   {"app":"wells","format":2,"source":"site|android","generated_at":"...",
+#    "counts":{...},"data":{"wells":[...],"waitlist":[...],"inventory":[...],
+#                           "purchases":[...],"issues":[...]}}
+# وبنقبل كمان النسخ القديمة: نسخ الموقع القديمة (app=wells_app) ونسخ التطبيق القديمة
+# (جداول مسطّحة: wells / inv_items / inv_purchases / inv_purchase_items / ...).
+
+BACKUP_DIR = os.path.join(BASE, "data", "backups")
+BACKUP_KEEP = 20          # عدد نسخ الأمان اللي بنحتفظ بيها
+BACKUP_KEYS = ("wells", "waitlist", "inventory", "purchases", "issues")
+
+
+def _backup_doc(data, source="site"):
+    """غلاف النسخة الاحتياطية بالصيغة الموحّدة."""
+    now = dt.datetime.now()
+    return {
+        "app": "wells",
+        "format": 2,
+        "source": source,
+        "generated_at": now.strftime("%Y-%m-%d %H:%M"),
+        "counts": {k: len(data.get(k) or []) for k in BACKUP_KEYS},
+        "data": {k: (data.get(k) or []) for k in BACKUP_KEYS},
+    }
+
+
+def _as_list(v):
+    return v if isinstance(v, list) else []
+
+
+def _int0(v):
+    try:
+        return int(v or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def backup_canonical(payload):
+    """يقرا أي صيغة نسخة احتياطية (الموقع أو التطبيق، جديدة أو قديمة)
+    ويرجّع {"wells":[...],"waitlist":[...],"inventory":[...],"purchases":[...],"issues":[...]}
+    أو None لو الملف مش نسخة مفهومة."""
+    if not isinstance(payload, dict):
+        return None
+
+    # 1) الصيغة الموحّدة (format 2) ونسخ الموقع القديمة (app=wells_app): عندهم data
+    data = payload.get("data")
+    if isinstance(data, dict) and isinstance(data.get("wells"), list):
+        return {k: _as_list(data.get(k)) for k in BACKUP_KEYS}
+
+    # 2) نسخ التطبيق القديمة: جداول مسطّحة على مستوى الملف
+    if isinstance(payload.get("wells"), list):
+        pur = [dict(r) for r in _as_list(payload.get("inv_purchases")) or _as_list(payload.get("purchases"))]
+        iss = [dict(r) for r in _as_list(payload.get("inv_issues")) or _as_list(payload.get("issues"))]
+        p_items = _as_list(payload.get("inv_purchase_items"))
+        i_items = _as_list(payload.get("inv_issue_items"))
+        for r in pur:
+            if not _as_list(r.get("items")):
+                pid = _int0(r.get("id") or r.get("n"))
+                r["items"] = [it for it in p_items if _int0(it.get("purchase_id")) == pid]
+        for r in iss:
+            if not _as_list(r.get("items")):
+                iid = _int0(r.get("id") or r.get("n"))
+                r["items"] = [it for it in i_items if _int0(it.get("issue_id")) == iid]
+        return {
+            "wells": [dict(r) for r in _as_list(payload.get("wells"))],
+            "waitlist": [dict(r) for r in _as_list(payload.get("waitlist"))],
+            "inventory": [dict(r) for r in (_as_list(payload.get("inv_items")) or _as_list(payload.get("inventory")))],
+            "purchases": pur,
+            "issues": iss,
+        }
+    return None
+
+
+def _save_safety_copy():
+    """نسخة من الداتا الحالية قبل أي استرجاع. بترجّع مسار نسبي أو ''."""
+    try:
+        os.makedirs(BACKUP_DIR, exist_ok=True)
+        name = "before-restore-" + dt.datetime.now().strftime("%Y-%m-%d-%H%M%S") + ".json"
+        path = os.path.join(BACKUP_DIR, name)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(_backup_doc(store.dump()), f, ensure_ascii=False, indent=1)
+        olds = sorted(f for f in os.listdir(BACKUP_DIR)
+                      if f.startswith("before-restore-") and f.endswith(".json"))
+        for old in olds[:-BACKUP_KEEP]:
+            try:
+                os.remove(os.path.join(BACKUP_DIR, old))
+            except OSError:
+                pass
+        return "data/backups/" + name
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 @app.get("/backup.json")
 def backup():
     """ملف JSON فيه كل الداتا (الآبار، الانتظار، المخزن، المشتريات، الصرف بسطورهم)."""
     data = store.dump()
-    now = dt.datetime.now()
-    body = json.dumps({
-        "app": "wells_app",
-        "format": 1,
-        "generated_at": now.strftime("%Y-%m-%d %H:%M"),
-        "counts": {k: len(v) for k, v in data.items()},
-        "data": data,
-    }, ensure_ascii=False, indent=1)
-    name = "wells-backup-" + now.strftime("%Y-%m-%d-%H%M") + ".json"
+    body = json.dumps(_backup_doc(data), ensure_ascii=False, indent=1)
+    name = "wells-backup-" + dt.datetime.now().strftime("%Y-%m-%d-%H%M") + ".json"
     return Response(body, mimetype="application/json; charset=utf-8",
                     headers={"Content-Disposition": 'attachment; filename="%s"' % name})
 
 
 @app.post("/backup/restore")
 def restore():
-    """يستبدل كل الداتا باللي في الملف. بيرجع أعداد اللي اترجع."""
+    """يستبدل كل الداتا باللي في الملف (نسخة الموقع أو التطبيق، جديدة أو قديمة).
+    بياخد نسخة أمان من الداتا الحالية الأول، وبيرجّع أعداد اللي اترجع."""
     payload_ = request.get_json(force=True, silent=True) or {}
-    data = payload_.get("data")
-    if payload_.get("app") != "wells_app" or not isinstance(data, dict) or not isinstance(data.get("wells"), list):
-        return jsonify(error="الملف مش نسخة احتياطية صحيحة من الموقع."), 400
+    data = backup_canonical(payload_)
+    if data is None:
+        return jsonify(error="الملف مش نسخة احتياطية مفهومة — لا من الموقع ولا من التطبيق."), 400
+    if not data.get("wells"):
+        return jsonify(error="النسخة دي فيها صفر بئر — مش هستبدل الداتا الحالية بملف فاضي."), 400
+    before = _save_safety_copy()
     try:
         counts = store.restore(data)
     except Exception as e:  # noqa: BLE001
-        return jsonify(error="تعذّر الاسترجاع: " + str(e)), 500
-    return jsonify(ok=True, counts=counts)
+        extra = (" — الداتا القديمة محفوظة في " + before) if before else ""
+        return jsonify(error="تعذّر الاسترجاع: " + str(e) + extra), 500
+    return jsonify(ok=True, counts=counts, before=before,
+                   restored={k: len(data.get(k) or []) for k in BACKUP_KEYS})
 
 
 from inventory import bp as inventory_bp, init_inv  # noqa: E402

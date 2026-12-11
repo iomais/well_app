@@ -270,7 +270,11 @@ class MainActivity : Activity() {
                 val text = contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
                     ?: throw IllegalStateException("الملف فاضي")
                 val res = JSONObject(Backup.restore(this, text))
-                "تم الاسترجاع: ${res.optInt("rows")} صف"
+                val c = res.optJSONObject("counts") ?: JSONObject()
+                val before = res.optString("before")
+                "تم الاسترجاع: ${c.optInt("wells")} بئر، ${c.optInt("waitlist")} سطر انتظار، " +
+                    "${c.optInt("inventory")} صنف مخزن" +
+                    (if (before.isNotEmpty()) " — نسخة الداتا القديمة محفوظة جوه التطبيق: $before" else "")
             } catch (e: Exception) {
                 "الاسترجاع ما تمّش: " + (e.message ?: "")
             }

@@ -13,3 +13,6 @@ venv/
 *.sync_state.json
 .venv-local/
 local_sync_token.txt
+
+# نسخ الأمان اللي بتتحفظ تلقائيًا قبل أي استرجاع
+data/backups/
