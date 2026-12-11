@@ -1,5 +1,5 @@
 """تطبيق ويب (Flask + Firestore) لإدارة آبار مؤسسة أمة واحدة - واجهة من اليمين لليسار."""
-import hashlib, hmac, io, json, os, re, secrets, datetime as dt
+import hashlib, hmac, io, json, os, re, secrets, socket, datetime as dt
 from flask import (Flask, Response, jsonify, redirect, render_template, request,
                    send_file, session, url_for)
 import openpyxl
@@ -245,6 +245,42 @@ def sync_pull_route():
     return jsonify(store.sync_pull())
 
 
+def lan_ip():
+    """عنوان الجهاز على الشبكة المحلية (اللي التليفون بيستخدمه)، أو '' لو مفيش شبكة."""
+    sock = None
+    try:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.settimeout(0.6)
+        sock.connect(("192.168.1.1", 80))   # مش بيبعت بيانات، بس بيختار كارت الشبكة
+        ip = sock.getsockname()[0]
+        if ip and not ip.startswith("127."):
+            return ip
+    except OSError:
+        pass
+    finally:
+        if sock is not None:
+            try:
+                sock.close()
+            except OSError:
+                pass
+    try:
+        ip = socket.gethostbyname(socket.gethostname())
+        if ip and not ip.startswith("127."):
+            return ip
+    except OSError:
+        pass
+    return ""
+
+
+def request_port():
+    host = request.host or ""
+    if ":" in host:
+        port = host.rsplit(":", 1)[1]
+        if port.isdigit():
+            return port
+    return "443" if request.is_secure else "80"
+
+
 @app.get("/sync-config")
 def sync_config_page():
     """صفحة فيها لينك الموقع وكود المزامنة، عشان تتنسخوا مرة واحدة في التطبيق.
@@ -300,10 +336,34 @@ function cp(id, b){var el=document.getElementById(id);var txt=el.textContent;
         html = html.replace('<title>كود المزامنة — آبار أمة واحدة</title>',
                             '<title>إعدادات المزامنة — آبار أمة واحدة</title>')
         html = html.replace('<h1>كود المزامنة</h1>', '<h1>إعدادات المزامنة</h1>')
-        html = html.replace('<div class="k">لينك الموقع</div>', '<div class="k">عنوان الكمبيوتر</div>')
+        # عنوان التليفون لازم يبقى IP الجهاز على الواي فاي، مش 127.0.0.1
+        port = request_port()
+        ip = lan_ip()
+        local_url = "http://127.0.0.1:%s" % port
+        url_card = ('<div class="card"><div class="k">لينك الموقع</div>\n'
+                    '  <div class="v"><code id="u">__URL__</code>'
+                    '<button type="button" onclick="cp(\'u\',this)">نسخ</button></div></div>')
+        if ip:
+            cards = ('<div class="card"><div class="k">للتليفون — ده اللي تكتبه في خانة «عنوان الكمبيوتر»</div>\n'
+                     '  <div class="v"><code id="u">__LAN__</code>'
+                     '<button type="button" onclick="cp(\'u\',this)">نسخ</button></div></div>\n'
+                     '<div class="card"><div class="k">على الكمبيوتر نفسه — مش للتليفون</div>\n'
+                     '  <div class="v"><code id="c">__LOCAL__</code>'
+                     '<button type="button" onclick="cp(\'c\',this)">نسخ</button></div></div>')
+        else:
+            cards = ('<div class="card"><div class="k">عنوان التليفون</div>'
+                     '<p class="s">مش لاقي عنوان الجهاز على الشبكة. اتأكد إن الكمبيوتر متصل بالواي فاي، '
+                     'وبعدين اقفل الشاشة السوداء وشغّل run_local.bat تاني — هو بيطبع العنوان. '
+                     'أو اكتب في cmd: ipconfig وخد IPv4 Address.</p></div>\n'
+                     '<div class="card"><div class="k">على الكمبيوتر نفسه</div>\n'
+                     '  <div class="v"><code id="c">__LOCAL__</code>'
+                     '<button type="button" onclick="cp(\'c\',this)">نسخ</button></div></div>')
+        html = html.replace(url_card, cards)
+        html = html.replace("__LAN__", "http://%s:%s" % (ip, port)).replace("__LOCAL__", local_url)
         html = html.replace(
             'دي البيانات اللي التطبيق محتاجها مرة واحدة. انسخ الاتنين وحطّهم في التطبيق من زرار «إعدادات».',
-            'ده عنوان الكمبيوتر اللي التطبيق محتاجه مرة واحدة. انسخه وحطه في التطبيق من أيقونة الإعدادات.')
+            'العنوان الأول هو عنوان الكمبيوتر على الواي فاي — ده اللي التطبيق محتاجه. '
+            'عنوان 127.0.0.1 بيشتغل على الكمبيوتر نفسه بس ومش هيفتح من التليفون.')
         html = html.replace(
             '<ol><li>افتح التطبيق واضغط زرار «إعدادات».</li>\n'
             '<li>الصق لينك الموقع، وبعده كود المزامنة.</li>\n'
