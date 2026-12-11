@@ -19,12 +19,12 @@ body.modal{overflow:hidden}
 
 /* الشريط الأخضر */
 header{background:var(--brand);color:#fff;padding:10px 0;position:sticky;top:0;z-index:7}
-.hin{max-width:1400px;margin:0 auto;padding:0 16px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;justify-content:space-between}
-.ht{min-width:0;flex:1 1 auto}
-header h1{margin:0;font-size:16px;line-height:1.3;font-weight:700}
-header p{margin:2px 0 0;opacity:.85;font-size:10.5px;line-height:1.25;overflow-wrap:anywhere}
+.hin{max-width:1400px;margin:0 auto;padding:0 16px;display:flex;flex-direction:column;gap:5px}
+.hrow{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header h1{margin:0;font-size:19px;line-height:1.25;font-weight:700;min-width:0;overflow-wrap:anywhere}
+header p{margin:0;opacity:.85;font-size:10.5px;line-height:1.25;overflow-wrap:anywhere}
 /* أيقونة في الهيدر الأخضر (شمال الشاشة) */
-.hicon{flex:none;width:40px;height:40px;padding:0;display:inline-flex;align-items:center;justify-content:center;
+.hicon{flex:none;width:36px;height:36px;padding:0;display:inline-flex;align-items:center;justify-content:center;
   background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.45);border-radius:10px;
   cursor:pointer;font:inherit;-webkit-tap-highlight-color:transparent}
 .hicon svg{display:block}
@@ -100,7 +100,8 @@ a{color:var(--brand);text-decoration:none}
 
 @media (min-width:700px){
   header{padding:16px 0}
-  header h1{font-size:20px}
+  header h1{font-size:23px}
+  .hicon{width:40px;height:40px}
   header p{font-size:12.5px}
   .hnav{gap:8px}
   .hnav .btn{font-size:14px;padding:10px 12px}
