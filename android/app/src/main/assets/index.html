@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>آبار أمة واحدة</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<header>
+  <div class="hin">
+    <div class="ht">
+      <h1>آبار مؤسسة أمة واحدة — مديرية كوندوا، دودوما</h1>
+      <p>VISIMA VYA TAASISI YA UMMAT WAHID WILAYA YA KONDOA - DODOMA</p>
+    </div>
+  </div>
+</header>
+
+<main>
+  <nav class="hnav">
+    <button type="button" class="btn" id="nav-wl"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>قائمة الانتظار</span></button>
+    <button type="button" class="btn" id="nav-inv"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l9-6 9 6v10H3z"/><path d="M8 20v-6h8v6"/><path d="M8 17h8"/></svg><span>المخزن</span></button>
+    <button type="button" class="btn" id="nav-sync" title="مزامنة"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 1-15.3 6.4"/><path d="M3 12a9 9 0 0 1 15.3-6.4"/><path d="M18 2.6v4h-4"/><path d="M6 21.4v-4h4"/></svg><span class="syncwrap"><span>Sync</span><small id="sync-when">لسه ما اتعملتش</small></span></button>
+    <button type="button" class="btn" id="nav-cfg" title="إعدادات المزامنة"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Settings</span></button>
+    <button type="button" class="btn" id="nav-backup" title="Backup"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11"/><path d="M7 10l5 5 5-5"/><path d="M4 20h16"/></svg><span>Backup</span></button>
+    <button type="button" class="btn" id="nav-recovery" title="Recovery"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V9"/><path d="M7 13l5-5 5 5"/><path d="M4 4h16"/></svg><span>Recovery</span></button>
+  </nav>
+
+  <div class="bar">
+    <input type="search" id="q" placeholder="بحث في كل الحقول..." autocomplete="off">
+    <button type="button" class="btn primary" id="add">+ إضافة بئر</button>
+  </div>
+  <div class="bar">
+    <select id="vg"><option value="">جميع القرى</option></select>
+    <select id="st">
+      <option value="">كل الحالات</option>
+      <option value="ok">مفتوح</option>
+      <option value="dr">قيد الحفر</option>
+      <option value="no">لم يبدأ</option>
+    </select>
+  </div>
+
+  <div id="list" class="cards"></div>
+  <div id="none" class="empty" hidden>لا توجد نتائج</div>
+</main>
+
+<!-- فورم البئر (إضافة/تعديل) -->
+<section id="form" class="screen" hidden>
+  <div class="shead">
+    <div class="stitle">
+      <h2 id="ftitle">تعديل بئر</h2>
+      <div id="fsub" class="fsub"></div>
+    </div>
+    <button type="button" class="x" id="fclose">إغلاق</button>
+  </div>
+  <div class="sbody">
+    <div class="formcard"><div class="form-grid" id="fields"></div></div>
+  </div>
+  <div class="sfoot">
+    <button type="button" class="btn primary" id="fsave">حفظ</button>
+    <button type="button" class="btn" id="fcancel">إلغاء</button>
+  </div>
+</section>
+
+<!-- المخزن -->
+<section id="inv" class="screen" hidden>
+  <div class="shead">
+    <div class="stitle"><h2>المخزن</h2><div class="fsub">خامات الآبار</div></div>
+    <button type="button" class="x" data-close="inv">إغلاق</button>
+  </div>
+  <div class="sbody">
+    <div class="tabs" id="invtabs">
+      <button type="button" class="tab on" data-t="i1">1. المخزن والرصيد</button>
+      <button type="button" class="tab" data-t="i2">2. شراء أطقم</button>
+      <button type="button" class="tab" data-t="i3">3. صرف لبئر</button>
+      <button type="button" class="tab" data-t="i4">4. سجل الآبار</button>
+    </div>
+
+    <section class="panel on" id="i1">
+      <div class="sum" id="isum"></div>
+      <div id="istock" class="ilist"></div>
+    </section>
+
+    <section class="panel" id="i2">
+      <div class="box">
+        <h3>إضافة مشتريات للمخزن</h3>
+        <div class="seg" id="pseg">
+          <button type="button" class="segbtn on" data-m="full">أطقم كاملة</button>
+          <button type="button" class="segbtn" data-m="partial">أصناف ناقصة</button>
+        </div>
+        <div class="fld" id="pcountwrap">
+          <label for="pcount">عدد الآبار</label>
+          <input id="pcount" inputmode="numeric" value="1" dir="ltr">
+        </div>
+        <div id="pitems" class="ilist" hidden></div>
+        <div class="fld"><label for="psup">المورد</label><input id="psup"></div>
+        <div class="fld"><label for="pnote">ملاحظة</label><input id="pnote"></div>
+        <div class="totline">التكلفة: <b class="ltr" id="ptotal">0</b> TZS</div>
+        <button type="button" class="btn primary wide" id="addp">إضافة للمخزن</button>
+      </div>
+      <div class="h3row">آخر المشتريات</div>
+      <div id="purch"></div>
+    </section>
+
+    <section class="panel" id="i3">
+      <div class="box">
+        <h3>البئر</h3>
+        <input type="search" id="wq" placeholder="ابحث باسم البئر أو القرية أو الرقم..." autocomplete="off">
+        <div id="wsel" class="muted small">لم يتم اختيار بئر.</div>
+        <div id="wlist" class="wlist"></div>
+        <div class="fld"><label for="contr">المقاول</label><input id="contr"></div>
+      </div>
+      <div class="box">
+        <h3>الأصناف ومصدرها</h3>
+        <div id="issrows" class="ilist"></div>
+        <div class="totline">التكلفة على المؤسسة: <b class="ltr" id="icost">0</b> TZS</div>
+        <button type="button" class="btn primary wide" id="reg">اعتماد البئر وصرف الخامات</button>
+      </div>
+    </section>
+
+    <section class="panel" id="i4">
+      <div class="fld"><label for="wpick">اختر البئر لعرض تفاصيله</label><select id="wpick"></select></div>
+      <div class="box" id="winfo"></div>
+      <div id="wrep" class="ilist"></div>
+    </section>
+  </div>
+</section>
+
+<!-- قائمة الانتظار -->
+<section id="wl" class="screen" hidden>
+  <div class="shead">
+    <div class="stitle"><h2>قائمة الانتظار</h2><div class="fsub">قرى اتزارت ولسه ما اتفقناش</div></div>
+    <button type="button" class="x" data-close="wl">إغلاق</button>
+  </div>
+  <div class="sbody">
+    <div class="bar"><button type="button" class="btn primary wide" id="wladd">+ إضافة قرية للانتظار</button></div>
+    <div class="h3row">الترتيب بالأولوية</div>
+    <div id="wllist" class="ilist"></div>
+    <div id="wlnone" class="empty" hidden>القائمة فاضية.</div>
+  </div>
+</section>
+
+<!-- فورم إضافة قرية للانتظار -->
+<section id="wlform" class="screen" hidden>
+  <div class="shead">
+    <div class="stitle"><h2>إضافة قرية</h2><div class="fsub">قائمة الانتظار</div></div>
+    <button type="button" class="x" id="wlclose">إغلاق</button>
+  </div>
+  <div class="sbody">
+    <div class="formcard"><div class="form-grid" id="wlfields"></div></div>
+  </div>
+  <div class="sfoot">
+    <button type="button" class="btn primary" id="wlsave">حفظ</button>
+    <button type="button" class="btn" id="wlcancel">إلغاء</button>
+  </div>
+</section>
+
+<!-- نافذة صغيرة (سؤال/تأكيد) -->
+<div id="ask" hidden>
+  <div class="askbox">
+    <h3 id="asktitle"></h3>
+    <div id="askbody"></div>
+    <div class="askfoot">
+      <button type="button" class="btn primary" id="askok">حفظ</button>
+      <button type="button" class="btn" id="askno">إلغاء</button>
+    </div>
+  </div>
+</div>
+
+
+<div class="cfgmodal" id="cfgmodal" hidden>
+  <div class="cfgbox" role="dialog" aria-modal="true" aria-labelledby="cfg-title">
+    <h3 id="cfg-title">إعدادات المزامنة</h3>
+    <p class="cfghint">انسخ اللينك والكود من صفحة المزامنة في الموقع، والصقهم هنا مرة واحدة.</p>
+    <label>لينك الموقع
+      <input id="cfg-url" type="url" dir="ltr" autocomplete="off" placeholder="https://...">
+    </label>
+    <label>كود المزامنة
+      <input id="cfg-token" type="text" dir="ltr" autocomplete="off" placeholder="الصق الكود هنا">
+    </label>
+    <div class="cfgrow">
+      <button type="button" class="btn primary" id="cfg-save">حفظ</button>
+      <button type="button" class="btn" id="cfg-close">إغلاق</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+<script src="ui.js"></script>
+<script src="sync.js"></script>
+<script src="app.js"></script>
+<script src="inv.js"></script>
+<script src="wl.js"></script>
+</body>
+</html>

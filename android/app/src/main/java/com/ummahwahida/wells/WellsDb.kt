@@ -1,0 +1,482 @@
+package com.ummahwahida.wells
+
+import android.content.Context
+import android.database.Cursor
+import android.database.sqlite.SQLiteDatabase
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.floor
+import kotlin.math.round
+
+/**
+ * قاعدة البيانات المحلية: wells + inv_* (المخزن) + waitlist (قائمة الانتظار).
+ * النسخة بتتنسخ من assets أول تشغيل، وبعد كده كل حاجة بتتقرأ وتتكتب في filesDir.
+ */
+object WellsDb {
+
+    const val DB_NAME = "wells.db"
+    const val SRC_STORE = "من المخزن"
+    const val SRC_VILLAGE = "مساهمة أهل القرية"
+    const val UNDEFINED = "غير محدد"
+
+    /** حقول الفورم الـ15 بنفس ترتيب الموقع (id مش منها). */
+    private val COLS = listOf(
+        "imam", "village", "area", "well_name", "well_no", "imam_phone",
+        "location", "cycle", "start_date", "open_date", "depth", "last_visit",
+        "deputy_phone", "mayor_phone", "notes"
+    )
+    private val SELECT_COLS = listOf("id") + COLS
+
+    private val WAIT_TEXT = listOf("village", "area", "visited_by", "guide_name", "guide_phone", "notes")
+
+    fun localFile(ctx: Context): File = File(ctx.filesDir, DB_NAME)
+
+    /** ينسخ النسخة اللي في assets أول مرة بس، ويرجّع ملف القاعدة المحلي. */
+    fun ensure(ctx: Context): File {
+        val out = localFile(ctx)
+        if (!out.exists() || out.length() == 0L) {
+            ctx.assets.open(DB_NAME).use { input ->
+                out.outputStream().use { output -> input.copyTo(output) }
+            }
+        }
+        migrate(out)
+        return out
+    }
+
+    /** ترقية بسيطة: نضيف الأعمدة الجديدة للنسخ اللي اتعملت قبل كده. */
+    private fun migrate(f: File) {
+        try {
+            SQLiteDatabase.openDatabase(f.path, null, SQLiteDatabase.OPEN_READWRITE).use { d ->
+                val cols = HashSet<String>()
+                d.rawQuery("PRAGMA table_info(waitlist)", null).use { c ->
+                    while (c.moveToNext()) cols.add(c.getString(1))
+                }
+                if (!cols.contains("guide_name")) {
+                    d.execSQL("ALTER TABLE waitlist ADD COLUMN guide_name TEXT")
+                }
+            }
+        } catch (e: Exception) {
+            // لو الترقية فشلت منسيبش التطبيق يقف؛ الشاشة هتشتغل بالقديم
+        }
+    }
+
+    private fun open(ctx: Context): SQLiteDatabase =
+        SQLiteDatabase.openDatabase(ensure(ctx).path, null, SQLiteDatabase.OPEN_READWRITE)
+
+    private fun err(msg: String): String = JSONObject().put("error", msg).toString()
+    private fun ok(vararg pairs: Pair<String, Any>): String {
+        val o = JSONObject().put("ok", true)
+        for ((k, v) in pairs) o.put(k, v)
+        return o.toString()
+    }
+
+    private fun now(): String = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date())
+
+    /** رقم صالح غير سالب أو null (بيقبل الأرقام العربية والفواصل). */
+    private fun num(v: Any?): Double? {
+        if (v == null || v == JSONObject.NULL) return null
+        var s = v.toString().trim()
+        if (s.isEmpty()) return null
+        s = s.map { ch ->
+            when (ch) {
+                in '\u0660'..'\u0669' -> ('0' + (ch - '\u0660'))
+                in '\u06F0'..'\u06F9' -> ('0' + (ch - '\u06F0'))
+                else -> ch
+            }
+        }.joinToString("")
+        for (ch in listOf("\u200f", "\u200e", " ", "\u00a0", "\u066c", ",")) s = s.replace(ch, "")
+        s = s.replace("\u066b", ".").replace("\u060c", ".")
+        if (!Regex("^(\\d+(\\.\\d*)?|\\.\\d+)$").matches(s)) return null
+        val d = s.toDoubleOrNull() ?: return null
+        if (d.isNaN() || d.isInfinite() || d < 0) return null
+        return d
+    }
+
+    private fun store(v: Double): Double = round(v * 1e6) / 1e6
+
+    private fun possible(qtyPerWell: Double, stock: Double): Int =
+        if (qtyPerWell <= 0) 0 else floor(stock / qtyPerWell + 1e-9).toInt()
+
+    // ======================= الآبار =======================
+
+    fun wellsJson(ctx: Context): String {
+        val arr = JSONArray()
+        open(ctx).use { db ->
+            db.rawQuery("SELECT ${SELECT_COLS.joinToString(",")} FROM wells ORDER BY id", null).use { c ->
+                while (c.moveToNext()) arr.put(rowJson(c))
+            }
+        }
+        return arr.toString()
+    }
+
+    /** إضافة أو تعديل بئر: لو فيه id موجود بيتعدّل، غير كده بيتضاف. بيرجّع الصف بعد الحفظ. */
+    fun save(ctx: Context, json: String): String {
+        val input = JSONObject(json)
+        val vals = COLS.map { c -> input.optString(c, "").trim() }
+        val wanted = input.optString("id", "").trim().toIntOrNull()?.takeIf { it > 0 }
+        open(ctx).use { db ->
+            val id: Long = if (wanted != null && exists(db, wanted)) {
+                val args = (vals.map { it as Any? } + wanted).toTypedArray()
+                db.execSQL("UPDATE wells SET ${COLS.joinToString(",") { "$it=?" }} WHERE id=?", args)
+                wanted.toLong()
+            } else {
+                val cv = android.content.ContentValues()
+                COLS.forEachIndexed { i, c -> cv.put(c, vals[i]) }
+                db.insert("wells", null, cv)
+            }
+            db.rawQuery("SELECT ${SELECT_COLS.joinToString(",")} FROM wells WHERE id=?", arrayOf(id.toString())).use { c ->
+                if (c.moveToNext()) return rowJson(c).toString()
+            }
+        }
+        return "{}"
+    }
+
+    private fun exists(db: SQLiteDatabase, id: Int): Boolean =
+        db.rawQuery("SELECT 1 FROM wells WHERE id=?", arrayOf(id.toString())).use { it.moveToNext() }
+
+    private fun rowJson(c: Cursor): JSONObject {
+        val row = JSONObject()
+        for (i in SELECT_COLS.indices) {
+            if (c.isNull(i)) row.put(SELECT_COLS[i], JSONObject.NULL) else row.put(SELECT_COLS[i], c.getString(i))
+        }
+        return row
+    }
+
+    // ======================= المخزن =======================
+
+    private data class Item(
+        val id: Int, val nameAr: String, val nameEn: String, val unit: String,
+        val qtyPerWell: Double, val price: Double, val stock: Double
+    )
+
+    private fun items(db: SQLiteDatabase): List<Item> {
+        val list = mutableListOf<Item>()
+        db.rawQuery("SELECT id,name_ar,name_en,unit,qty_per_well,price,stock FROM inv_items ORDER BY id", null).use { c ->
+            while (c.moveToNext()) list += Item(
+                c.getInt(0), c.getString(1) ?: "", c.getString(2) ?: "", c.getString(3) ?: "",
+                c.getDouble(4), c.getDouble(5), c.getDouble(6)
+            )
+        }
+        return list
+    }
+
+    /** كل حالة المخزن مرة واحدة: الأصناف + المشتريات + الآبار + سجلات الصرف. */
+    fun invJson(ctx: Context): String {
+        val itemsArr = JSONArray()
+        var enoughAll = -1
+        open(ctx).use { db ->
+            for (it in items(db)) {
+                val e = possible(it.qtyPerWell, it.stock)
+                itemsArr.put(
+                    JSONObject()
+                        .put("id", it.id).put("name_ar", it.nameAr).put("name_en", it.nameEn)
+                        .put("unit", it.unit).put("qty_per_well", store(it.qtyPerWell))
+                        .put("price", store(it.price)).put("stock", store(it.stock)).put("enough", e)
+                )
+                if (enoughAll < 0 || e < enoughAll) enoughAll = e
+            }
+
+            val purchases = JSONArray()
+            db.rawQuery("SELECT id,date,kind,wells_count,supplier,note,total_cost FROM inv_purchases ORDER BY id DESC", null).use { c ->
+                while (c.moveToNext()) {
+                    val p = JSONObject()
+                        .put("id", c.getInt(0)).put("date", c.getString(1) ?: "")
+                        .put("kind", c.getString(2) ?: "").put("wells_count", c.getInt(3))
+                        .put("supplier", c.getString(4) ?: "").put("note", c.getString(5) ?: "")
+                        .put("total_cost", c.getDouble(6))
+                    val lines = JSONArray()
+                    db.rawQuery(
+                        "SELECT item_id,name_ar,unit,qty,cost FROM inv_purchase_items WHERE purchase_id=? ORDER BY id",
+                        arrayOf(p.getInt("id").toString())
+                    ).use { c2 ->
+                        while (c2.moveToNext()) lines.put(
+                            JSONObject().put("item_id", c2.getInt(0)).put("name_ar", c2.getString(1) ?: "")
+                                .put("unit", c2.getString(2) ?: "").put("qty", c2.getDouble(3)).put("cost", c2.getDouble(4))
+                        )
+                    }
+                    p.put("items", lines)
+                    purchases.put(p)
+                }
+            }
+
+            val wells = JSONArray()
+            db.rawQuery("SELECT id,well_no,well_name,village,area,imam FROM wells ORDER BY id", null).use { c ->
+                while (c.moveToNext()) wells.put(
+                    JSONObject().put("id", c.getInt(0)).put("well_no", c.getString(1) ?: "")
+                        .put("well_name", c.getString(2) ?: "").put("village", c.getString(3) ?: "")
+                        .put("area", c.getString(4) ?: "").put("imam", c.getString(5) ?: "")
+                )
+            }
+
+            val issues = JSONArray()
+            db.rawQuery("SELECT id,well_id,contractor,date,org_cost FROM inv_issues ORDER BY id", null).use { c ->
+                while (c.moveToNext()) {
+                    val isu = JSONObject()
+                        .put("id", c.getInt(0)).put("well_id", c.getInt(1))
+                        .put("contractor", c.getString(2) ?: "").put("date", c.getString(3) ?: "")
+                        .put("org_cost", c.getDouble(4))
+                    val lines = JSONArray()
+                    db.rawQuery(
+                        "SELECT item_id,name_ar,name_en,unit,qty,source,cost FROM inv_issue_items WHERE issue_id=? ORDER BY item_id",
+                        arrayOf(isu.getInt("id").toString())
+                    ).use { c2 ->
+                        while (c2.moveToNext()) lines.put(
+                            JSONObject().put("item_id", c2.getInt(0)).put("name_ar", c2.getString(1) ?: "")
+                                .put("name_en", c2.getString(2) ?: "").put("unit", c2.getString(3) ?: "")
+                                .put("qty", c2.getDouble(4)).put("source", c2.getString(5) ?: "")
+                                .put("cost", c2.getDouble(6))
+                        )
+                    }
+                    isu.put("items", lines)
+                    issues.put(isu)
+                }
+            }
+
+            return JSONObject()
+                .put("items", itemsArr)
+                .put("enough_all", if (enoughAll < 0) 0 else enoughAll)
+                .put("purchases", purchases)
+                .put("wells", wells)
+                .put("issues", issues)
+                .toString()
+        }
+    }
+
+    fun invPrice(ctx: Context, json: String): String {
+        val d = JSONObject(json)
+        val price = num(d.opt("price")) ?: return err("أدخل رقماً صحيحاً للسعر.")
+        val id = d.optInt("id", 0)
+        open(ctx).use { db ->
+            db.execSQL("UPDATE inv_items SET price=? WHERE id=?", arrayOf<Any?>(store(price), id))
+            db.rawQuery("SELECT 1 FROM inv_items WHERE id=?", arrayOf(id.toString())).use { c ->
+                if (!c.moveToNext()) return err("الصنف غير موجود.")
+            }
+        }
+        return ok()
+    }
+
+    /** شراء: أطقم كاملة بعدد آبار، أو أصناف ناقصة بكميات مخصصة. */
+    fun invPurchase(ctx: Context, json: String): String {
+        val d = JSONObject(json)
+        val partial = d.optString("mode") == "partial"
+        val supplier = d.optString("supplier").trim().ifEmpty { UNDEFINED }
+        val note = d.optString("note").trim()
+        val db = open(ctx)
+        try {
+            db.beginTransaction()
+            val list = items(db)
+            val bought = mutableListOf<Triple<Item, Double, Double>>()
+            var total = 0.0
+            var count = 0
+            if (partial) {
+                val q = d.optJSONObject("items") ?: JSONObject()
+                for (it in list) {
+                    val raw = q.opt(it.id.toString())
+                    if (raw == null || raw == JSONObject.NULL || raw.toString().trim().isEmpty()) continue
+                    val qty = num(raw) ?: run {
+                        db.endTransaction()
+                        return err("الكمية غير صحيحة للصنف: " + it.nameAr)
+                    }
+                    if (qty <= 0) continue
+                    val cost = store(qty * it.price)
+                    bought += Triple(it, store(qty), cost)
+                    total += cost
+                }
+                if (bought.isEmpty()) {
+                    db.endTransaction()
+                    return err("أدخل كمية لصنف واحد على الأقل.")
+                }
+            } else {
+                val cnt = num(d.opt("count"))
+                if (cnt == null || cnt < 1 || cnt != floor(cnt)) {
+                    db.endTransaction()
+                    return err("أدخل عدداً صحيحاً للآبار (1 أو أكثر).")
+                }
+                count = cnt.toInt()
+                for (it in list) {
+                    val added = store(it.qtyPerWell * count)
+                    val cost = store(added * it.price)
+                    bought += Triple(it, added, cost)
+                    total += added * it.price
+                }
+            }
+            db.execSQL(
+                "INSERT INTO inv_purchases (date,kind,wells_count,supplier,note,total_cost) VALUES (?,?,?,?,?,?)",
+                arrayOf<Any?>(now(), if (partial) "partial" else "full", count, supplier, note, store(total))
+            )
+            val pid = db.rawQuery("SELECT last_insert_rowid()", null).use { c -> c.moveToNext(); c.getInt(0) }
+            for ((it, qty, cost) in bought) {
+                db.execSQL("UPDATE inv_items SET stock=? WHERE id=?", arrayOf<Any?>(store(it.stock + qty), it.id))
+                if (partial) {
+                    db.execSQL(
+                        "INSERT INTO inv_purchase_items (purchase_id,item_id,name_ar,unit,qty,cost) VALUES (?,?,?,?,?,?)",
+                        arrayOf<Any?>(pid, it.id, it.nameAr, it.unit, store(qty), cost)
+                    )
+                }
+            }
+            db.setTransactionSuccessful()
+            db.endTransaction()
+            return ok("id" to pid)
+        } catch (e: Exception) {
+            try { db.endTransaction() } catch (_: Exception) {}
+            return err("تعذّر الحفظ: " + (e.message ?: ""))
+        } finally {
+            db.close()
+        }
+    }
+
+    /** صرف خامات لبئر: بيخصم من المخزن الأصناف اللي مصدرها المخزن بس. */
+    fun invIssue(ctx: Context, json: String): String {
+        val d = JSONObject(json)
+        val contractor = d.optString("contractor").trim().ifEmpty { UNDEFINED }
+        val wellId = d.optInt("well_id", 0)
+        val lines = d.optJSONArray("lines") ?: JSONArray()
+        val db = open(ctx)
+        try {
+            db.beginTransaction()
+            val wellOk = db.rawQuery("SELECT 1 FROM wells WHERE id=?", arrayOf(wellId.toString())).use { it.moveToNext() }
+            if (!wellOk) {
+                db.endTransaction()
+                return err("اختر بئراً من القائمة أولاً.")
+            }
+            val byId = items(db).associateBy { it.id }
+            val use = mutableListOf<Array<Any>>() // it, qty, source, cost
+            var orgCost = 0.0
+            for (i in 0 until lines.length()) {
+                val ln = lines.optJSONObject(i) ?: continue
+                val it = byId[ln.optInt("id", 0)] ?: continue
+                val qty = num(ln.opt("qty")) ?: run {
+                    db.endTransaction()
+                    return err("الكمية غير صحيحة للصنف: " + it.nameAr)
+                }
+                val src = ln.optString("source")
+                if (src != SRC_STORE && src != SRC_VILLAGE) {
+                    db.endTransaction()
+                    return err("الكمية غير صحيحة للصنف: " + it.nameAr)
+                }
+                if (src == SRC_STORE && it.stock + 1e-9 < qty) {
+                    db.endTransaction()
+                    return err("الرصيد غير كافٍ للصنف: ${it.nameAr} (المتاح: ${store(it.stock)} | المطلوب: ${store(qty)})")
+                }
+                val cost = if (src == SRC_STORE) store(qty * it.price) else 0.0
+                orgCost += cost
+                use += arrayOf(it, qty, src, cost)
+            }
+            if (!use.any { (it[1] as Double) > 0 }) {
+                db.endTransaction()
+                return err("أدخل كمية لصنف واحد على الأقل.")
+            }
+            db.execSQL(
+                "INSERT INTO inv_issues (well_id,contractor,date,org_cost) VALUES (?,?,?,?)",
+                arrayOf<Any?>(wellId, contractor, now(), store(orgCost))
+            )
+            val iid = db.rawQuery("SELECT last_insert_rowid()", null).use { c -> c.moveToNext(); c.getInt(0) }
+            for (row in use) {
+                val it = row[0] as Item
+                val qty = row[1] as Double
+                val src = row[2] as String
+                val cost = row[3] as Double
+                if (qty <= 0) continue
+                if (src == SRC_STORE) {
+                    val left = store(it.stock - qty)
+                    db.execSQL(
+                        "UPDATE inv_items SET stock=? WHERE id=?",
+                        arrayOf<Any?>(if (kotlin.math.abs(left) < 1e-9) 0.0 else left, it.id)
+                    )
+                }
+                db.execSQL(
+                    "INSERT INTO inv_issue_items (issue_id,item_id,name_ar,name_en,unit,qty,source,cost) VALUES (?,?,?,?,?,?,?,?)",
+                    arrayOf<Any?>(iid, it.id, it.nameAr, it.nameEn, it.unit, store(qty), src, cost)
+                )
+            }
+            db.setTransactionSuccessful()
+            db.endTransaction()
+            return ok("id" to iid, "org_cost" to store(orgCost))
+        } catch (e: Exception) {
+            try { db.endTransaction() } catch (_: Exception) {}
+            return err("تعذّر الحفظ: " + (e.message ?: ""))
+        } finally {
+            db.close()
+        }
+    }
+
+    // ======================= قائمة الانتظار =======================
+
+    fun waitJson(ctx: Context): String {
+        val arr = JSONArray()
+        open(ctx).use { db ->
+            db.rawQuery(
+                "SELECT w.id,w.village,w.area,w.visit_date,w.visited_by,w.imam,w.imam_phone," +
+                    "w.guide_phone,w.priority,w.notes,w.well_id,w.converted_at,x.well_name,x.well_no " +
+                    "FROM waitlist w LEFT JOIN wells x ON x.id=w.well_id " +
+                    "ORDER BY (w.converted_at IS NOT NULL),(w.priority IS NULL),w.priority,w.id",
+                null
+            ).use { c ->
+                while (c.moveToNext()) {
+                    arr.put(
+                        JSONObject()
+                            .put("id", c.getInt(0)).put("village", c.getString(1) ?: "")
+                            .put("area", c.getString(2) ?: "").put("visit_date", c.getString(3) ?: "")
+                            .put("visited_by", c.getString(4) ?: "").put("imam", c.getString(5) ?: "")
+                            .put("imam_phone", c.getString(6) ?: "").put("guide_phone", c.getString(7) ?: "")
+                            .put("priority", if (c.isNull(8)) JSONObject.NULL else c.getInt(8))
+                            .put("notes", c.getString(9) ?: "")
+                            .put("well_id", if (c.isNull(10)) JSONObject.NULL else c.getInt(10))
+                            .put("converted_at", c.getString(11) ?: JSONObject.NULL)
+                            .put("well_name", c.getString(12) ?: "").put("well_no", c.getString(13) ?: "")
+                    )
+                }
+            }
+        }
+        return arr.toString()
+    }
+
+    fun waitAdd(ctx: Context, json: String): String {
+        val d = JSONObject(json)
+        val rec = HashMap<String, String?>()
+        for (k in WAIT_TEXT) rec[k] = d.optString(k, "").trim().ifEmpty { null }
+        if (rec["village"].isNullOrEmpty()) return err("اسم القرية مطلوب.")
+        val vd = d.optString("visit_date", "").trim()
+        if (vd.isNotEmpty() && !Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(vd)) return err("تاريخ الزيارة غير صحيح.")
+        var pr: Int? = null
+        val prRaw = d.optString("priority", "").trim()
+        if (prRaw.isNotEmpty()) {
+            val n = num(prRaw) ?: return err("الأولوية رقم من 1 إلى 10.")
+            if (n < 1 || n > 10 || n != floor(n)) return err("الأولوية رقم من 1 إلى 10.")
+            pr = n.toInt()
+        }
+        open(ctx).use { db ->
+            db.execSQL(
+                "INSERT INTO waitlist (village,area,visit_date,visited_by,imam,imam_phone,guide_phone,priority,notes) " +
+                    "VALUES (?,?,?,?,?,?,?,?,?)",
+                arrayOf<Any?>(
+                    rec["village"], rec["area"], vd.ifEmpty { null }, rec["visited_by"], rec["imam"],
+                    rec["imam_phone"], rec["guide_phone"], pr, rec["notes"]
+                )
+            )
+            val id = db.rawQuery("SELECT last_insert_rowid()", null).use { c -> c.moveToNext(); c.getInt(0) }
+            return ok("id" to id)
+        }
+    }
+
+    fun waitConvert(ctx: Context, json: String): String {
+        val d = JSONObject(json)
+        val wid = d.optInt("id", 0)
+        val wellId = d.optInt("well_id", 0)
+        open(ctx).use { db ->
+            val existsWell = db.rawQuery("SELECT 1 FROM wells WHERE id=?", arrayOf(wellId.toString())).use { it.moveToNext() }
+            if (!existsWell) return err("البئر غير موجود.")
+            db.execSQL(
+                "UPDATE waitlist SET well_id=?, converted_at=? WHERE id=? AND converted_at IS NULL",
+                arrayOf<Any?>(wellId, now(), wid)
+            )
+            val changed = db.rawQuery("SELECT changes()", null).use { c -> c.moveToNext(); c.getInt(0) }
+            if (changed == 0) return err("السطر متحول قبل كده أو غير موجود.")
+        }
+        return ok()
+    }
+}

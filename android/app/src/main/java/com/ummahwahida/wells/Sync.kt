@@ -1,0 +1,301 @@
+package com.ummahwahida.wells
+
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * جانب المزامنة في التطبيق: قراءة كل الصفوف بشكل موحّد، وتطبيق صفوف جاية من
+ * السيرفر على القاعدة المحلية. النقل نفسه (فايربيز أو الموقع) في الواجهة (sync.js)،
+ * فالتطبيق بيفضل شغال أوفلاين بالكامل لو مفيش نت.
+ *
+ * كل صف بيتعرف برقمه n (نفس رقم الصف في الموقع)، والحذف ناعم: deleted=true معناها
+ * اتمسح، فبنمسحه محلياً.
+ */
+object Sync {
+
+    private fun open(ctx: Context): SQLiteDatabase =
+        SQLiteDatabase.openDatabase(WellsDb.ensure(ctx).path, null, SQLiteDatabase.OPEN_READWRITE)
+
+    private val WELL_COLS = listOf(
+        "imam", "village", "area", "well_name", "well_no", "imam_phone",
+        "location", "cycle", "start_date", "open_date", "depth", "last_visit",
+        "deputy_phone", "mayor_phone", "notes"
+    )
+
+    private fun put(o: JSONObject, k: String, v: Any?) {
+        o.put(k, if (v == null) JSONObject.NULL else v)
+    }
+
+    // ======================= قراءة محلية =======================
+
+    /** كل الداتا المحلية بشكل مستندات السيرفر (n بدل id) — دي اللي بتتبعت. */
+    fun snapshot(ctx: Context): String {
+        val out = JSONObject()
+        open(ctx).use { db ->
+
+            val wells = JSONArray()
+            db.rawQuery("SELECT id,${WELL_COLS.joinToString(",")} FROM wells ORDER BY id", null).use { c ->
+                while (c.moveToNext()) {
+                    val o = JSONObject().put("n", c.getInt(0))
+                    WELL_COLS.forEachIndexed { i, k -> put(o, k, c.getString(i + 1)) }
+                    wells.put(o)
+                }
+            }
+
+            val items = JSONArray()
+            db.rawQuery("SELECT id,name_ar,name_en,unit,qty_per_well,price,stock FROM inv_items", null).use { c ->
+                while (c.moveToNext()) items.put(
+                    JSONObject().put("n", c.getInt(0)).put("name_ar", c.getString(1) ?: "")
+                        .put("name_en", c.getString(2) ?: "").put("unit", c.getString(3) ?: "")
+                        .put("qty_per_well", c.getDouble(4)).put("price", c.getDouble(5))
+                        .put("stock", c.getDouble(6))
+                )
+            }
+
+            val purch = JSONArray()
+            db.rawQuery("SELECT id,date,kind,wells_count,supplier,note,total_cost FROM inv_purchases ORDER BY id", null).use { c ->
+                while (c.moveToNext()) {
+                    val p = JSONObject().put("n", c.getInt(0)).put("date", c.getString(1) ?: "")
+                        .put("kind", c.getString(2) ?: "").put("wells_count", c.getInt(3))
+                        .put("supplier", c.getString(4) ?: "").put("note", c.getString(5) ?: "")
+                        .put("total_cost", c.getDouble(6))
+                    val lines = JSONArray()
+                    db.rawQuery("SELECT item_id,name_ar,unit,qty,cost FROM inv_purchase_items WHERE purchase_id=? ORDER BY id",
+                        arrayOf(p.getInt("n").toString())).use { c2 ->
+                        while (c2.moveToNext()) lines.put(
+                            JSONObject().put("item_id", c2.getInt(0)).put("name_ar", c2.getString(1) ?: "")
+                                .put("unit", c2.getString(2) ?: "").put("qty", c2.getDouble(3))
+                                .put("cost", c2.getDouble(4))
+                        )
+                    }
+                    p.put("items", lines)
+                    purch.put(p)
+                }
+            }
+
+            val issues = JSONArray()
+            db.rawQuery("SELECT id,well_id,contractor,date,org_cost FROM inv_issues ORDER BY id", null).use { c ->
+                while (c.moveToNext()) {
+                    val s = JSONObject().put("n", c.getInt(0)).put("well_id", c.getInt(1))
+                        .put("contractor", c.getString(2) ?: "").put("date", c.getString(3) ?: "")
+                        .put("org_cost", c.getDouble(4))
+                    val lines = JSONArray()
+                    db.rawQuery("SELECT item_id,name_ar,name_en,unit,qty,source,cost FROM inv_issue_items WHERE issue_id=? ORDER BY item_id",
+                        arrayOf(s.getInt("n").toString())).use { c2 ->
+                        while (c2.moveToNext()) lines.put(
+                            JSONObject().put("item_id", c2.getInt(0)).put("name_ar", c2.getString(1) ?: "")
+                                .put("name_en", c2.getString(2) ?: "").put("unit", c2.getString(3) ?: "")
+                                .put("qty", c2.getDouble(4)).put("source", c2.getString(5) ?: "")
+                                .put("cost", c2.getDouble(6))
+                        )
+                    }
+                    s.put("items", lines)
+                    issues.put(s)
+                }
+            }
+
+            val wait = JSONArray()
+            db.rawQuery("SELECT id,village,area,visit_date,visited_by,guide_name,guide_phone,priority,notes,well_id,converted_at FROM waitlist ORDER BY id", null).use { c ->
+                while (c.moveToNext()) wait.put(
+                    JSONObject().put("n", c.getInt(0)).put("village", c.getString(1) ?: "")
+                        .put("area", c.getString(2) ?: "").put("visit_date", c.getString(3) ?: "")
+                        .put("visited_by", c.getString(4) ?: "").put("imam", c.getString(5) ?: "")
+                        .put("imam_phone", c.getString(6) ?: "").put("guide_phone", c.getString(7) ?: "")
+                        .put("priority", if (c.isNull(8)) JSONObject.NULL else c.getInt(8))
+                        .put("notes", c.getString(9) ?: "")
+                        .put("well_id", if (c.isNull(10)) JSONObject.NULL else c.getInt(10))
+                        .put("converted_at", c.getString(11) ?: JSONObject.NULL)
+                )
+            }
+
+            out.put("wells", wells).put("inventory", items).put("purchases", purch)
+                .put("issues", issues).put("waitlist", wait)
+        }
+        return out.toString()
+    }
+
+    // ======================= تطبيق صفوف السيرفر =======================
+
+    /** بيطبّق صفوف جاية من السيرفر محلياً. بيرجّع عدد الصفوف اللي اتغيّرت. */
+    fun apply(ctx: Context, json: String): String {
+        val d = JSONObject(json)
+        var changed = 0
+        open(ctx).use { db ->
+            db.beginTransaction()
+            try {
+                d.optJSONArray("wells")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        val n = o.optInt("n", 0)
+                        if (n <= 0) continue
+                        if (o.optBoolean("deleted", false)) {
+                            db.execSQL("DELETE FROM wells WHERE id=?", arrayOf<Any?>(n)); changed++
+                        } else {
+                            val args = (WELL_COLS.map { o.optString(it, "").ifEmpty { null } } + n).toTypedArray()
+                            db.execSQL("INSERT OR REPLACE INTO wells (${WELL_COLS.joinToString(",")},id) VALUES " +
+                                "(${WELL_COLS.joinToString(",") { "?" }},?)", args)
+                            changed++
+                        }
+                    }
+                }
+                d.optJSONArray("inventory")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        val n = o.optInt("n", 0)
+                        if (n <= 0) continue
+                        if (o.optBoolean("deleted", false)) {
+                            db.execSQL("DELETE FROM inv_items WHERE id=?", arrayOf<Any?>(n))
+                        } else {
+                            db.execSQL(
+                                "INSERT OR REPLACE INTO inv_items (id,name_ar,name_en,unit,qty_per_well,price,stock) VALUES (?,?,?,?,?,?,?)",
+                                arrayOf<Any?>(
+                                    n, o.optString("name_ar", ""), o.optString("name_en", ""),
+                                    o.optString("unit", ""), o.optDouble("qty_per_well", 0.0),
+                                    o.optDouble("price", 0.0), o.optDouble("stock", 0.0)
+                                )
+                            )
+                        }
+                        changed++
+                    }
+                }
+                d.optJSONArray("purchases")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        val n = o.optInt("n", 0)
+                        if (n <= 0) continue
+                        db.execSQL("DELETE FROM inv_purchase_items WHERE purchase_id=?", arrayOf<Any?>(n))
+                        if (o.optBoolean("deleted", false)) {
+                            db.execSQL("DELETE FROM inv_purchases WHERE id=?", arrayOf<Any?>(n))
+                        } else {
+                            db.execSQL(
+                                "INSERT OR REPLACE INTO inv_purchases (id,date,kind,wells_count,supplier,note,total_cost) VALUES (?,?,?,?,?,?,?)",
+                                arrayOf<Any?>(
+                                    n, o.optString("date", ""), o.optString("kind", ""),
+                                    o.optInt("wells_count", 0), o.optString("supplier", ""),
+                                    o.optString("note", ""), o.optDouble("total_cost", 0.0)
+                                )
+                            )
+                            val lines = o.optJSONArray("items") ?: JSONArray()
+                            for (j in 0 until lines.length()) {
+                                val ln = lines.getJSONObject(j)
+                                db.execSQL(
+                                    "INSERT INTO inv_purchase_items (purchase_id,item_id,name_ar,unit,qty,cost) VALUES (?,?,?,?,?,?)",
+                                    arrayOf<Any?>(
+                                        n, ln.optInt("item_id", 0), ln.optString("name_ar", ""),
+                                        ln.optString("unit", ""), ln.optDouble("qty", 0.0),
+                                        ln.optDouble("cost", 0.0)
+                                    )
+                                )
+                            }
+                        }
+                        changed++
+                    }
+                }
+                d.optJSONArray("issues")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        val n = o.optInt("n", 0)
+                        if (n <= 0) continue
+                        db.execSQL("DELETE FROM inv_issue_items WHERE issue_id=?", arrayOf<Any?>(n))
+                        if (o.optBoolean("deleted", false)) {
+                            db.execSQL("DELETE FROM inv_issues WHERE id=?", arrayOf<Any?>(n))
+                        } else {
+                            db.execSQL(
+                                "INSERT OR REPLACE INTO inv_issues (id,well_id,contractor,date,org_cost) VALUES (?,?,?,?,?)",
+                                arrayOf<Any?>(
+                                    n, o.optInt("well_id", 0), o.optString("contractor", ""),
+                                    o.optString("date", ""), o.optDouble("org_cost", 0.0)
+                                )
+                            )
+                            val lines = o.optJSONArray("items") ?: JSONArray()
+                            for (j in 0 until lines.length()) {
+                                val ln = lines.getJSONObject(j)
+                                db.execSQL(
+                                    "INSERT INTO inv_issue_items (issue_id,item_id,name_ar,name_en,unit,qty,source,cost) VALUES (?,?,?,?,?,?,?,?)",
+                                    arrayOf<Any?>(
+                                        n, ln.optInt("item_id", 0), ln.optString("name_ar", ""),
+                                        ln.optString("name_en", ""), ln.optString("unit", ""),
+                                        ln.optDouble("qty", 0.0), ln.optString("source", ""),
+                                        ln.optDouble("cost", 0.0)
+                                    )
+                                )
+                            }
+                        }
+                        changed++
+                    }
+                }
+                d.optJSONArray("waitlist")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        val n = o.optInt("n", 0)
+                        if (n <= 0) continue
+                        if (o.optBoolean("deleted", false)) {
+                            db.execSQL("DELETE FROM waitlist WHERE id=?", arrayOf<Any?>(n))
+                        } else {
+                            db.execSQL(
+                                "INSERT OR REPLACE INTO waitlist (id,village,area,visit_date,visited_by,guide_name,guide_phone,priority,notes,well_id,converted_at) " +
+                                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                                arrayOf<Any?>(
+                                    n, o.optString("village", ""), o.optString("area", ""),
+                                    o.optString("visit_date", ""), o.optString("visited_by", ""),
+                                    o.optString("imam", ""), o.optString("imam_phone", ""),
+                                    o.optString("guide_phone", ""),
+                                    if (o.isNull("priority")) null else o.optInt("priority", 0),
+                                    o.optString("notes", ""),
+                                    if (o.isNull("well_id")) null else o.optInt("well_id", 0),
+                                    if (o.isNull("converted_at")) null else o.optString("converted_at", "")
+                                )
+                            )
+                        }
+                        changed++
+                    }
+                }
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+        }
+        return JSONObject().put("ok", true).put("changed", changed).toString()
+    }
+
+    /** بعد الدفع: السيرفر بيدي أرقام جديدة للصفوف الجديدة، وبنظبط أرقامها محلياً. */
+    fun remap(ctx: Context, json: String): String {
+        val d = JSONObject(json)
+        val tables = mapOf(
+            "wells" to "wells", "inventory" to "inv_items", "purchases" to "inv_purchases",
+            "issues" to "inv_issues", "waitlist" to "waitlist"
+        )
+        var changed = 0
+        open(ctx).use { db ->
+            db.beginTransaction()
+            try {
+                for ((coll, table) in tables) {
+                    val m = d.optJSONObject(coll) ?: continue
+                    for (oldKey in m.keys()) {
+                        val oldN = oldKey.toIntOrNull() ?: continue
+                        val newN = m.optInt(oldKey, 0)
+                        if (newN <= 0 || newN == oldN) continue
+                        db.execSQL("UPDATE $table SET id=? WHERE id=?", arrayOf<Any?>(newN, oldN))
+                        if (coll == "purchases") {
+                            db.execSQL("UPDATE inv_purchase_items SET purchase_id=? WHERE purchase_id=?", arrayOf<Any?>(newN, oldN))
+                        }
+                        if (coll == "issues") {
+                            db.execSQL("UPDATE inv_issue_items SET issue_id=? WHERE issue_id=?", arrayOf<Any?>(newN, oldN))
+                        }
+                        if (coll == "wells") {
+                            db.execSQL("UPDATE inv_issues SET well_id=? WHERE well_id=?", arrayOf<Any?>(newN, oldN))
+                            db.execSQL("UPDATE waitlist SET well_id=? WHERE well_id=?", arrayOf<Any?>(newN, oldN))
+                        }
+                        changed++
+                    }
+                }
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+        }
+        return JSONObject().put("ok", true).put("remapped", changed).toString()
+    }
+}

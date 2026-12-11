@@ -1,0 +1,212 @@
+/* صفحة الآبار: البيانات من قاعدة SQLite المحلية عن طريق الجسر (AndroidData). */
+
+const SLABEL = {ok: 'مفتوح', dr: 'قيد الحفر', no: 'لم يبدأ'};
+const status = r => r.open_date ? 'ok' : (r.start_date ? 'dr' : 'no');
+const SEARCH_KEYS = ['well_name', 'well_no', 'village', 'area', 'imam', 'imam_phone', 'deputy_phone', 'mayor_phone', 'cycle', 'notes'];
+
+/* نفس ترتيب حقول الفورم في الموقع */
+const FIELDS = [
+  ['imam', 'اسم الإمام', 'text'],
+  ['village', 'اسم القرية', 'text'],
+  ['area', 'اسم الحي', 'text'],
+  ['well_name', 'اسم البئر', 'text'],
+  ['well_no', 'رقم البئر', 'text', 'ltr'],
+  ['imam_phone', 'رقم هاتف الإمام', 'tel', 'ltr'],
+  ['location', 'موقع البئر', 'text', 'ltr'],
+  ['cycle', 'دورة المرور', 'text'],
+  ['start_date', 'تاريخ الحفر', 'text', 'ltr'],
+  ['open_date', 'تاريخ الافتتاح', 'text', 'ltr'],
+  ['depth', 'العمق', 'number'],
+  ['last_visit', 'تاريخ آخر مرور', 'text', 'ltr'],
+  ['deputy_phone', 'رقم النائب', 'tel', 'ltr'],
+  ['mayor_phone', 'رقم العمدة', 'tel', 'ltr'],
+  ['notes', 'ملاحظات', 'textarea']
+];
+
+let rows = [];
+let editId = null;
+let waitId = null;
+
+async function loadWells() {
+  try {
+    if (bridge() && typeof bridge().wells === 'function') return call('wells');
+  } catch (e) { /* الجسر مش موجود: بنكمّل بالبديل */ }
+  try {
+    const r = await fetch('wells.json');
+    if (r.ok) return await r.json();
+  } catch (e) { /* مفيش نت */ }
+  return [];
+}
+
+/* ---------- الكروت ---------- */
+
+function dms(s) { // 4°53'28.1"S 35°52'07.2"E -> {lat,lng}
+  const m = [...String(s || '').matchAll(/(\d+)°(\d+)'([\d.]+)"([NSEW])/g)];
+  if (m.length < 2) return null;
+  const c = x => { const v = +x[1] + x[2] / 60 + x[3] / 3600; return 'SW'.includes(x[4]) ? -v : v; };
+  return {lat: c(m[0]), lng: c(m[1])};
+}
+
+function locCell(r) {
+  const v = r.location;
+  if (v === null || v === undefined || String(v).trim() === '') return '<span class="muted">—</span>';
+  const p = dms(v);
+  if (p) return `<a class="ltr" href="https://www.google.com/maps?q=${p.lat},${p.lng}">${esc(v)}</a>`;
+  if (/^https?:\/\//i.test(String(v).trim())) return `<a class="ltr" href="${esc(String(v).trim())}">${esc(v)}</a>`;
+  return `<b>${esc(v)}</b>`;
+}
+
+function cell(r, k) {
+  const v = r[k];
+  if (v === null || v === undefined || String(v).trim() === '') return '<span class="muted">—</span>';
+  if (k === 'imam_phone') return `<a class="ltr" href="tel:${esc(v)}">${esc(v)}</a>`;
+  if (k === 'well_no' || k === 'start_date' || k === 'open_date') return `<b class="ltr">${esc(v)}</b>`;
+  return `<b>${esc(v)}</b>`;
+}
+
+const PENCIL = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
+
+function card(r) {
+  const st = status(r);
+  const no = String(r.well_no ?? '').trim();
+  return `<article class="card">
+    <div class="ch">
+      <h2 class="cn">${r.well_name ? esc(r.well_name) : '(بدون اسم)'}${no ? ` <span class="wno ltr">${esc(no)}</span>` : ''}</h2>
+      <span class="badge b-${st}">${SLABEL[st]}</span>
+      <button type="button" class="btn edit" data-edit="${esc(r.id)}">${PENCIL}<span>تعديل</span></button>
+    </div>
+    <div class="kv">
+      <div class="pair">
+        <span class="pv"><small>القرية</small>${cell(r, 'village')}</span>
+        <span class="pv"><small>الحي</small>${cell(r, 'area')}</span>
+      </div>
+      <div><small>الإمام</small>${cell(r, 'imam')}</div>
+      <div><small>رقم الإمام</small>${cell(r, 'imam_phone')}</div>
+      <div><small>تاريخ الافتتاح</small>${cell(r, 'open_date')}</div>
+      <div class="loc"><small>الموقع</small>${locCell(r)}</div>
+    </div>
+  </article>`;
+}
+
+/* ---------- القايمة ---------- */
+
+function fillVillages() {
+  const vs = [...new Set(rows.map(r => String(r.village ?? '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar'));
+  const cur = $('#vg').value;
+  $('#vg').innerHTML = '<option value="">جميع القرى</option>' + vs.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
+  $('#vg').value = vs.includes(cur) ? cur : '';
+}
+
+function render() {
+  const q = $('#q').value.trim().toLowerCase();
+  const vg = $('#vg').value;
+  const st = $('#st').value;
+  const list = rows.filter(r =>
+    (!st || status(r) === st) &&
+    (!vg || String(r.village ?? '').trim() === vg) &&
+    (!q || SEARCH_KEYS.some(k => String(r[k] ?? '').toLowerCase().includes(q)))
+  );
+  $('#list').innerHTML = list.map(card).join('');
+  $('#none').hidden = list.length > 0;
+}
+
+/* ---------- الفورم ---------- */
+
+function openForm(row, fromWaitId) {
+  editId = row && row.id ? row.id : null;
+  waitId = fromWaitId || null;
+  $('#ftitle').textContent = row ? 'تعديل بئر' : 'إضافة بئر';
+  $('#fsub').textContent = editId
+    ? `${row.well_name || '(بدون اسم)'}${row.well_no ? ' — رقم ' + row.well_no : ''}`
+    : (waitId ? `من قائمة الانتظار${row && row.village ? ' — ' + row.village : ''}` : 'بئر جديد');
+  $('#fields').innerHTML = FIELDS.map(([key, label, type, cls]) => {
+    const v = row && row[key] != null ? esc(row[key]) : '';
+    const extra = cls === 'ltr' ? ' dir="ltr"' : '';
+    if (type === 'textarea') {
+      return `<div class="fld full"><label for="f_${key}">${label}</label><textarea id="f_${key}" name="${key}" placeholder="ملاحظات عن البئر...">${v}</textarea></div>`;
+    }
+    return `<div class="fld"><label for="f_${key}">${label}</label><input id="f_${key}" name="${key}" type="${type}" value="${v}"${extra}></div>`;
+  }).join('');
+  $('#form').hidden = false;
+  syncModal();
+  $('.sbody').scrollTop = 0;
+}
+
+function closeForm() {
+  $('#form').hidden = true;
+  syncModal();
+  editId = null;
+  waitId = null;
+}
+
+function collect() {
+  const o = {};
+  FIELDS.forEach(([key]) => { o[key] = ($('#f_' + key).value || '').trim(); });
+  if (editId) o.id = editId;
+  return o;
+}
+
+async function saveForm() {
+  const data = collect();
+  if (!bridge() || typeof bridge().save !== 'function') {
+    toast('الحفظ مش متاح هنا');
+    return;
+  }
+  $('#fsave').disabled = true;
+  const wasNew = !editId;
+  const pendingWait = waitId;
+  try {
+    const saved = call('save', JSON.stringify(data));
+    const i = rows.findIndex(r => String(r.id) === String(saved.id));
+    if (i >= 0) rows[i] = saved; else rows.push(saved);
+    rows.sort((a, b2) => (Number(a.id) || 0) - (Number(b2.id) || 0));
+    $('#form').hidden = true;
+    syncModal();
+    editId = null;
+    waitId = null;
+    fillVillages();
+    render();
+    if (wasNew && pendingWait) {
+      try {
+        call('waitConvert', JSON.stringify({id: pendingWait, well_id: saved.id}));
+        if (typeof refreshWaitlist === 'function') refreshWaitlist();
+        toast('اتحفظ ✓ واتحول من قائمة الانتظار');
+      } catch (e) {
+        toast('اتحفظ ✓ بس قائمة الانتظار ما اتحدثتش');
+      }
+    } else {
+      toast('اتحفظ ✓');
+    }
+    const el = document.querySelector(`[data-edit="${saved.id}"]`);
+    const c = el ? el.closest('.card') : null;
+    if (c) {
+      c.scrollIntoView({block: 'center'});
+      c.classList.add('flash');
+      setTimeout(() => c.classList.remove('flash'), 1400);
+    }
+  } catch (e) {
+    toast('حصل خطأ في الحفظ');
+  } finally {
+    $('#fsave').disabled = false;
+  }
+}
+
+/* ---------- أحداث ---------- */
+
+document.addEventListener('click', e => {
+  const ed = e.target.closest('[data-edit]');
+  if (ed) {
+    const row = rows.find(r => String(r.id) === ed.dataset.edit);
+    if (row) openForm(row);
+  }
+});
+
+$('#q').addEventListener('input', render);
+$('#vg').addEventListener('change', render);
+$('#st').addEventListener('change', render);
+$('#add').addEventListener('click', () => openForm(null));
+$('#fsave').addEventListener('click', saveForm);
+$('#fcancel').addEventListener('click', closeForm);
+$('#fclose').addEventListener('click', closeForm);
+
+loadWells().then(d => { rows = d; fillVillages(); render(); });
