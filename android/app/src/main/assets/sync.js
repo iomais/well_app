@@ -442,25 +442,53 @@ function batchTime() {
     + ' — ' + p(d.getHours()) + ':' + p(d.getMinutes());
 }
 
-/* إغلاق نافذة السجل: دالة عامة عشان تشتغل من onclick ومن زر الرجوع في أندرويد */
+/* إغلاق نافذة السجل: دالة عامة عشان تشتغل من onclick ومن زر الرجوع في أندرويد.
+   بتخفي وبتحذف العنصر من الصفحة كمان (بعض نسخ WebView على أندرويد بتفضل
+   ترسم الطبقات الثابتة لو الصفحة متزحزحة، فالحذف بيضمن إنها تختفي). */
+let SLG_HTML = '';
 function closeSyncLog() {
   const box = document.getElementById('slg');
   if (!box) return '0';
+  SLG_HTML = box.outerHTML;
   box.hidden = true;
   box.style.display = 'none';
   box.setAttribute('aria-hidden', 'true');
   document.body.classList.remove('modal');
+  box.remove();
   return '1';
 }
 function openSyncLogBox() {
-  const box = document.getElementById('slg');
+  let box = document.getElementById('slg');
+  if (!box && SLG_HTML) {
+    const tmp = document.createElement('div');
+    tmp.innerHTML = SLG_HTML;
+    box = tmp.firstElementChild;
+    if (box) document.body.appendChild(box);
+  }
   if (!box) return null;
   box.style.display = '';
   box.setAttribute('aria-hidden', 'false');
   box.hidden = false;
-  document.body.classList.add('modal');
+  // ملاحظة: مش بنقفل تمرير الصفحة (overflow:hidden) عشان من السبب المعروف
+  // في WebView على أندرويد اللي بيخلي الضغط يوصل لمكان تاني غير اللي شايفه.
   return box;
 }
+/* سطر تشخيص مؤقت: بيوضّح أي زرار اتضغط جوه النافذة */
+function slgDiag(msg) {
+  const box = document.getElementById('slg');
+  if (!box) return;
+  let d = document.getElementById('slgdiag');
+  if (!d) {
+    d = document.createElement('div');
+    d.id = 'slgdiag';
+    d.className = 'slgdiag';
+    const body = document.getElementById('slgb');
+    if (body && body.parentNode) body.parentNode.insertBefore(d, body);
+  }
+  d.textContent = msg;
+  d.hidden = false;
+}
+
 /* للـWebView: ترجع '1' لو كانت النافذة مفتوحة واتقفلت */
 function backPressed() {
   const box = document.getElementById('slg');
@@ -473,8 +501,9 @@ function backPressed() {
 }
 
 /* سجل المزامنة كامل: كل الدفعات المحفوظة على التليفون */
+/* في التطبيق مفيش زرار للسجل: النافذة بتظهر أوتوماتيك بعد المزامنة بس */
 function openSyncLog() {
-  const box = document.getElementById('slg');
+  const box = openSyncLogBox();
   if (!box) return;
   let data = null;
   try { data = call('syncLogTail'); } catch (e) { data = null; }
@@ -488,7 +517,6 @@ function openSyncLog() {
     if (hint0) hint0.hidden = true;
     if (sub) sub.textContent = '';
     if (body) body.innerHTML = '<div class="muted" style="padding:14px">لا يوجد سجل مزامنة بعد.</div>';
-    openSyncLogBox();
     return;
   }
   let html = '';
@@ -539,7 +567,7 @@ function ltrSpan(v) {
 }
 
 function showSyncLog(batch) {
-  const box = document.getElementById('slg');
+  const box = openSyncLogBox();
   if (!box) return;
   const rows = (batch && batch.rows) || [];
   const okRows = rows.filter(r => r.status === 'ok');
@@ -572,7 +600,6 @@ function showSyncLog(batch) {
   }
   html = conflictHintHtml(rows) + html;
   document.getElementById('slgb').innerHTML = html || '<div class="muted" style="padding:14px">لا توجد تغييرات.</div>';
-  openSyncLogBox();
 }
 
 /* ---------- إعدادات المزامنة ---------- */
@@ -620,8 +647,6 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   const fu = document.getElementById('cfg-full');
   if (fu) fu.addEventListener('click', fullUpload);
-  const lg = document.getElementById('nav-log');
-  if (lg) lg.addEventListener('click', openSyncLog);
   const bk = document.getElementById('nav-backup');
   if (bk) bk.addEventListener('click', doBackup);
   const rc = document.getElementById('nav-recovery');
@@ -637,11 +662,9 @@ document.addEventListener('DOMContentLoaded', () => {
   document.addEventListener('click', e => {
     const t = e.target;
     if (!t || !t.closest) return;
-    if (t.id === 'slgok' || t.id === 'slgx' || t.closest('#slgok') || t.closest('#slgx')) {
-      closeSyncLog();
-      return;
-    }
-    if (t.id === 'slg') closeSyncLog();
+    if (t.closest('#slgok')) { slgDiag('تم الضغط: حسنًا'); closeSyncLog(); return; }
+    if (t.closest('#slgx')) { slgDiag('تم الضغط: ✕'); closeSyncLog(); return; }
+    if (t.id === 'slg') { slgDiag('تم الضغط: الخلفية'); closeSyncLog(); }
   }, true);
   paintSync();
 });

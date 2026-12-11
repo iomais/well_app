@@ -169,6 +169,7 @@ th{font-size:12px}
 .slghint{font-size:11.5px;color:var(--mute);text-align:center;padding:2px 0 7px}
 .slgf{padding:9px 16px 13px;border-top:1px solid var(--line);display:flex;justify-content:flex-end}
 .slgf .btn{padding:9px 26px;font-size:14px}
+.verline{max-width:1400px;margin:0 auto;padding:8px 16px 18px;color:var(--mute);font-size:11.5px;text-align:center}
 </style>
 </head>
 <body>
@@ -190,6 +191,7 @@ th{font-size:12px}
   </div>
   </div></div>
   <div class="tw"><table><thead><tr id="head"></tr></thead><tbody id="body"></tbody></table><div id="none" class="empty" hidden>لا توجد نتائج</div></div>
+<div class="verline">النسخة 9 — 11/12/2026</div>
 </main>
 
 <dialog id="card"><div>
@@ -211,6 +213,16 @@ th{font-size:12px}
   <div class="rb" id="rbody"></div>
   <div class="df"><button class="primary danger" id="rgo">استرجاع واستبدال</button><button id="rno">إلغاء</button></div>
 </dialog>
+
+<dialog id="slgdlg"><div class="slgwrap">
+  <div class="slgh">
+    <button type="button" class="slgx" id="slgx" aria-label="إغلاق">✕</button>
+    <div class="slgt"><h3>سجل المزامنة</h3><div class="sub" id="slgsub"></div></div>
+  </div>
+  <div class="slgb" id="slgb"></div>
+  <div class="slghint" id="slghint" hidden>توجد سطور أخرى — اسحب داخل النافذة</div>
+  <div class="slgf"><button type="button" class="btn primary" id="slgok">حسنًا</button></div>
+</div></dialog>
 
 <script>
 const FIELDS = {{ fields|tojson }};
@@ -512,16 +524,42 @@ async function slgLoad(opts) {
     $('#slgb').innerHTML = '<div class="slgempty">' + esc(e.message) + '</div>';
   }
 }
-$('#slgbtn').onclick = () => { slgLoad({all: true}); $('#slgdlg').showModal(); };
+/* فتح النافذة: واحدة بس، ولو كانت مفتوحة مبنفتحش تاني */
+function slgOpen(opts) {
+  slgLoad(opts);
+  const all = Array.from(document.querySelectorAll('dialog#slgdlg'));
+  all.forEach((x, i) => { if (i > 0) x.remove(); });
+  const d = document.getElementById('slgdlg');
+  if (!d) return;
+  if (d.open) return;
+  try { d.showModal(); } catch (e) { d.setAttribute('open', ''); }
+}
+/* إغلاق: بيقفل كل نسخة موجودة ويشيل الزيادة من الصفحة */
+function slgCloseAll() {
+  const list = Array.from(document.querySelectorAll('dialog#slgdlg'));
+  list.forEach((d, i) => {
+    try { d.close(); } catch (e) { d.removeAttribute('open'); }
+    if (i > 0) d.remove();
+  });
+}
+if ($('#slgbtn')) $('#slgbtn').onclick = () => slgOpen({all: true});
 if (sessionStorage.getItem('slgAfter')) {
   sessionStorage.removeItem('slgAfter');
-  slgLoad(); $('#slgdlg').showModal();
+  slgOpen();
 }
-$('#slgx').onclick = () => $('#slgdlg').close();
-$('#slgok').onclick = () => $('#slgdlg').close();
+/* الإغلاق: مباشر على الزرارين + على مستوى المستند كاحتياطي + ESC */
+if ($('#slgx')) $('#slgx').onclick = slgCloseAll;
+if ($('#slgok')) $('#slgok').onclick = slgCloseAll;
+document.addEventListener('click', e => {
+  const t = e.target;
+  if (!t || !t.closest) return;
+  if (t.closest('#slgok') || t.closest('#slgx')) { slgCloseAll(); return; }
+  if (t.id === 'slgdlg') slgCloseAll();
+}, true);
+document.addEventListener('keydown', e => { if (e.key === 'Escape') slgCloseAll(); });
 
 // ===== النسخة الاحتياطية: تنزيل واسترجاع =====
-$('#bk').onclick = () => { location.href = '/backup.json'; setTimeout(() => { slgLoad(); $('#slgdlg').showModal(); }, 600); };
+if ($('#bk')) $('#bk').onclick = () => { location.href = '/backup.json'; setTimeout(() => { slgOpen(); }, 600); };
 // تقرا أي صيغة نسخة احتياطية (الموقع أو التطبيق) وترجّع {wells,waitlist,inventory,purchases,issues}
 function bkData(j) {
   if (!j || typeof j !== 'object') return null;
@@ -542,7 +580,7 @@ function bkData(j) {
   return null;
 }
 
-$('#rs').onclick = () => { $('#rfile').value = ''; $('#rfile').click(); };
+if ($('#rs')) $('#rs').onclick = () => { $('#rfile').value = ''; $('#rfile').click(); };
 $('#rfile').onchange = async () => {
   const f = $('#rfile').files[0];
   if (!f) return;
@@ -578,14 +616,6 @@ $('#rfile').onchange = async () => {
   $('#rno').onclick = () => $('#rback').close();
 };
 </script>
-<dialog id="slgdlg"><div class="slgwrap">
-  <div class="slgh">
-    <button type="button" class="slgx" id="slgx" aria-label="إغلاق">✕</button>
-    <div class="slgt"><h3>سجل المزامنة</h3><div class="sub" id="slgsub"></div></div>
-  </div>
-  <div class="slgb" id="slgb"></div>
-  <div class="slghint" id="slghint" hidden>توجد سطور أخرى — اسحب داخل النافذة</div>
-  <div class="slgf"><button type="button" class="btn primary" id="slgok">حسنًا</button></div>
-</div></dialog>
+
 </body>
 </html>
