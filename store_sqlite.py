@@ -1,0 +1,692 @@
+# -*- coding: utf-8 -*-
+"""طبقة بيانات بديلة بنفس واجهة store.py، بس على قاعدة SQLite المحلية.
+
+بتشتغل لما متغير البيئة WELLS_BACKEND=sqlite. الهدف: الموقع يشتغل على جهاز واحد
+(ويندوز) ويقرأ ويكتب في data/wells.db مباشرة، من غير فايربيز ولا إنترنت.
+
+كل "مستند" في النسخة القديمة بقى صف في جدول، ورقمه n هو نفسه id الصف.
+الحذف هنا حقيقي (DELETE) مش ناعم، لأن القاعدة محلية وجهاز واحد.
+"""
+import datetime as dt
+import hashlib
+import json
+import os
+import sqlite3
+
+BASE = os.path.dirname(os.path.abspath(__file__))
+DB_PATH = os.environ.get("WELLS_DB") or os.path.join(BASE, "data", "wells.db")
+
+WELLS, WAIT, INV, PUR, ISS = "wells", "waitlist", "inventory", "purchases", "issues"
+COLLECTIONS = [WELLS, WAIT, INV, PUR, ISS]
+
+WELL_FIELDS = ["imam", "village", "area", "well_name", "well_no", "imam_phone", "location",
+               "cycle", "start_date", "open_date", "depth", "last_visit", "deputy_phone",
+               "mayor_phone", "notes"]
+WAIT_FIELDS = ["village", "area", "visit_date", "visited_by", "imam", "imam_phone",
+               "guide_phone", "priority", "notes", "well_id", "converted_at"]
+INV_FIELDS = ["name_ar", "name_en", "unit", "qty_per_well", "price", "stock"]
+
+TABLE = {WELLS: "wells", WAIT: "waitlist", INV: "inv_items", PUR: "inv_purchases", ISS: "inv_issues"}
+PREFIX = {WELLS: "well", WAIT: "wait", INV: "item", PUR: "purch", ISS: "issue"}
+
+
+# ===================== أدوات =====================
+
+def _con():
+    con = sqlite3.connect(DB_PATH, timeout=15)
+    con.row_factory = sqlite3.Row
+    return con
+
+
+def db():
+    """موجودة للتوافق بس (الكود القديم بينده store.db())."""
+    return _con()
+
+
+def _now():
+    return dt.datetime.now(dt.timezone.utc)
+
+
+def _rows(sql, args=()):
+    con = _con()
+    try:
+        return [dict(r) for r in con.execute(sql, args)]
+    finally:
+        con.close()
+
+
+def _row(sql, args=()):
+    r = _rows(sql, args)
+    return r[0] if r else None
+
+
+def _write(sql, args=()):
+    con = _con()
+    try:
+        cur = con.execute(sql, args)
+        con.commit()
+        return cur.lastrowid
+    finally:
+        con.close()
+
+
+def _write_many(sql, seq):
+    con = _con()
+    try:
+        con.executemany(sql, seq)
+        con.commit()
+    finally:
+        con.close()
+
+
+def _uid(coll, n):
+    return "%s-%d" % (PREFIX[coll], int(n))
+
+
+def _num(uid):
+    """'well-12' -> 12"""
+    try:
+        return int(str(uid).split("-")[-1])
+    except (TypeError, ValueError):
+        return 0
+
+
+def _clean_out(d):
+    d = dict(d)
+    d["id"] = int(d.pop("id"))
+    d["uid"] = _uid(WELLS, d["id"]) if False else d.get("uid")
+    return d
+
+
+# ===================== الآبار =====================
+
+def wells():
+    out = []
+    for r in _rows("select * from wells order by id"):
+        r["id"] = int(r["id"])
+        out.append(r)
+    return out
+
+
+def well(uid):
+    wid = _num(uid)
+    r = _row("select * from wells where id=?", (wid,))
+    if r:
+        r["id"] = int(r["id"])
+    return r
+
+
+def add_well(vals, uid=None, n=None):
+    """يضيف بئر. لو اتبعت رقم (تراجع عن حذف) بيستخدمه."""
+    cols = [f for f in WELL_FIELDS if f in (vals or {})]
+    data = {f: vals.get(f) for f in cols}
+    wid = int(n or _num(uid) or 0)
+    if wid:
+        exists = _row("select id from wells where id=?", (wid,))
+        if exists:
+            return well(_uid(WELLS, wid))
+        data["id"] = wid
+    con = _con()
+    try:
+        names = ",".join(data.keys())
+        marks = ",".join("?" * len(data))
+        cur = con.execute("insert into wells (%s) values (%s)" % (names, marks), tuple(data.values()))
+        con.commit()
+        return well(_uid(WELLS, cur.lastrowid))
+    finally:
+        con.close()
+
+
+def save_well(uid, vals):
+    wid = _num(uid)
+    sets, args = [], []
+    for f in WELL_FIELDS:
+        if f in (vals or {}):
+            sets.append("%s=?" % f)
+            args.append(vals.get(f))
+    if sets:
+        args.append(wid)
+        _write("update wells set %s where id=?" % ",".join(sets), tuple(args))
+    return well(_uid(WELLS, wid))
+
+
+def delete_well(uid):
+    _write("delete from wells where id=?", (_num(uid),))
+
+
+def well_index():
+    return {int(r["id"]): r for r in _rows("select * from wells")}
+
+
+def _find(coll, n):
+    """صف بالرقم اللي الموقع شايفه، بشكل فيه uid و n زي القديم."""
+    t = TABLE.get(coll)
+    if not t:
+        return None
+    r = _row("select * from %s where id=?" % t, (int(n),))
+    if not r:
+        return None
+    r["id"] = int(r["id"])
+    r["n"] = r["id"]
+    r["uid"] = _uid(coll, r["id"])
+    return r
+
+
+def find_any(coll, n):
+    return _find(coll, n)
+
+
+# ===================== قائمة الانتظار =====================
+
+def waitlist():
+    rows = _rows("select * from waitlist")
+    idx = well_index()
+    out = []
+    for r in rows:
+        r["id"] = int(r["id"])
+        w = idx.get(int(r["well_id"])) if r.get("well_id") else None
+        r["well_name"] = w.get("well_name") if w else None
+        r["well_no"] = w.get("well_no") if w else None
+        out.append(r)
+    out.sort(key=lambda d: (d.get("converted_at") is not None,
+                            d.get("priority") is None,
+                            d.get("priority") if d.get("priority") is not None else 0,
+                            d["id"]))
+    return out
+
+
+def wait(uid):
+    r = _row("select * from waitlist where id=?", (_num(uid),))
+    if r:
+        r["id"] = int(r["id"])
+    return r
+
+
+def wait_by_id(n):
+    return _find(WAIT, n)
+
+
+def add_wait(rec):
+    cols = [f for f in WAIT_FIELDS if f in (rec or {})]
+    data = {f: rec.get(f) for f in cols}
+    if not data:
+        return None
+    con = _con()
+    try:
+        names = ",".join(data.keys())
+        marks = ",".join("?" * len(data))
+        cur = con.execute("insert into waitlist (%s) values (%s)" % (names, marks), tuple(data.values()))
+        con.commit()
+        return cur.lastrowid
+    finally:
+        con.close()
+
+
+def wait_convert(n, well_n):
+    w = _row("select * from wells where id=?", (int(well_n),))
+    if not w:
+        return False
+    _write("update waitlist set well_id=?, converted_at=? where id=? and (converted_at is null or converted_at='')",
+           (int(well_n), dt.datetime.now().strftime("%Y-%m-%d %H:%M"), int(n)))
+    return True
+
+
+def wait_unconvert(n):
+    _write("update waitlist set well_id=null, converted_at=null where id=?", (int(n),))
+    return True
+
+
+# ===================== المخزن =====================
+
+def items():
+    out = []
+    for r in _rows("select * from inv_items order by id"):
+        r["id"] = int(r["id"])
+        out.append(r)
+    return out
+
+
+def set_price(n, price):
+    _write("update inv_items set price=? where id=?", (price, int(n)))
+    return True
+
+
+def _purchase_items(pid):
+    return _rows("select * from inv_purchase_items where purchase_id=? order by id", (pid,))
+
+
+def _issue_items(iid):
+    return _rows("select * from inv_issue_items where issue_id=? order by id", (iid,))
+
+
+def purchase(kind, supplier, note, wells_count=0, lines=None):
+    """تسجيل مشتريات: أطقم كاملة (wells_count) أو أصناف ناقصة (lines={n: qty})."""
+    all_items = {int(i["id"]): i for i in items()}
+    bought, total = [], 0.0
+    if kind == "partial":
+        for n, qty in (lines or {}).items():
+            it = all_items.get(int(n))
+            if not it:
+                continue
+            cost = round(float(qty) * float(it.get("price") or 0), 6)
+            bought.append((int(n), it, float(qty), cost))
+            total += cost
+        if not bought:
+            return None, "أدخل كمية لصنف واحد على الأقل."
+    else:
+        for n, it in all_items.items():
+            added = round(float(it.get("qty_per_well") or 0) * float(wells_count or 0), 6)
+            if added <= 0:
+                continue
+            cost = round(added * float(it.get("price") or 0), 6)
+            bought.append((n, it, added, cost))
+            total += added * float(it.get("price") or 0)
+        if not bought:
+            return None, "مفيش أصناف في المخزن."
+    total = round(total, 6)
+    date = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
+    pid = _write("insert into inv_purchases (date,kind,wells_count,supplier,note,total_cost) values (?,?,?,?,?,?)",
+                 (date, kind, int(wells_count or 0), supplier, note, total))
+    rows = [(pid, n, it.get("name_ar"), it.get("unit"), qty, cost) for n, it, qty, cost in bought]
+    _write_many("insert into inv_purchase_items (purchase_id,item_id,name_ar,unit,qty,cost) values (?,?,?,?,?,?)", rows)
+    for n, it, qty, cost in bought:
+        _write("update inv_items set stock=? where id=?",
+               (round(float(it.get("stock") or 0) + qty, 6), n))
+    return pid, total
+
+
+def issue(well_n, contractor, lines):
+    """صرف خامات لبئر: lines=[{id, qty, source}]."""
+    w = _row("select * from wells where id=?", (int(well_n),))
+    if not w:
+        return None, "اختر بئراً من القائمة أولاً."
+    all_items = {int(i["id"]): i for i in items()}
+    out, org_cost = [], 0.0
+    for ln in (lines or []):
+        it = all_items.get(int(ln.get("id") or 0))
+        if not it:
+            continue
+        qty = float(ln.get("qty") or 0)
+        src = ln.get("source")
+        if src == "من المخزن":
+            if float(it.get("stock") or 0) + 1e-9 < qty:
+                return None, ("الرصيد غير كافٍ للصنف: %s (المتاح: %s | المطلوب: %s)"
+                              % (it.get("name_ar"), it.get("stock"), qty))
+            cost = round(qty * float(it.get("price") or 0), 6)
+        else:
+            cost = 0.0
+        org_cost += cost
+        out.append((int(ln.get("id")), it, qty, src, cost))
+    if not out:
+        return None, "أدخل كمية لصنف واحد على الأقل."
+    org_cost = round(org_cost, 6)
+    date = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
+    iid = _write("insert into inv_issues (well_id,contractor,date,org_cost) values (?,?,?,?)",
+                 (int(well_n), contractor, date, org_cost))
+    rows = [(iid, n, it.get("name_ar"), it.get("name_en"), it.get("unit"), qty, src, cost)
+            for n, it, qty, src, cost in out]
+    _write_many("insert into inv_issue_items (issue_id,item_id,name_ar,name_en,unit,qty,source,cost) "
+                "values (?,?,?,?,?,?,?,?)", rows)
+    for n, it, qty, src, cost in out:
+        if src == "من المخزن":
+            left = round(float(it.get("stock") or 0) - qty, 6)
+            _write("update inv_items set stock=? where id=?", (0 if abs(left) < 1e-9 else left, n))
+    return iid, org_cost
+
+
+def purchases():
+    out = []
+    for r in _rows("select * from inv_purchases order by id desc"):
+        r["id"] = int(r["id"])
+        r["items"] = _purchase_items(r["id"])
+        out.append(r)
+    return out
+
+
+def issues():
+    out = []
+    for r in _rows("select * from inv_issues order by id"):
+        r["id"] = int(r["id"])
+        r["items"] = _issue_items(r["id"])
+        out.append(r)
+    return out
+
+
+# ===================== النسخ الاحتياطي =====================
+
+def dump():
+    return {
+        "wells": wells(),
+        "waitlist": waitlist(),
+        "inventory": items(),
+        "purchases": purchases(),
+        "issues": issues(),
+    }
+
+
+def counts():
+    return {
+        WELLS: len(_rows("select id from wells")),
+        WAIT: len(_rows("select id from waitlist")),
+        INV: len(_rows("select id from inv_items")),
+        PUR: len(_rows("select id from inv_purchases")),
+        ISS: len(_rows("select id from inv_issues")),
+    }
+
+
+def restore(data):
+    con = _con()
+    try:
+        for t in ("inv_issue_items", "inv_issues", "inv_purchase_items", "inv_purchases", "inv_items", "waitlist", "wells"):
+            con.execute("delete from %s" % t)
+        con.commit()
+    finally:
+        con.close()
+    for r in (data.get("wells") or []):
+        r = dict(r)
+        wid = int(r.get("id") or r.get("n") or 0) or None
+        vals = {f: r.get(f) for f in WELL_FIELDS}
+        if wid:
+            vals["id"] = wid
+        add_well(vals, n=wid)
+    for r in (data.get("waitlist") or []):
+        r = dict(r)
+        wid = int(r.get("id") or r.get("n") or 0) or None
+        vals = {f: r.get(f) for f in WAIT_FIELDS}
+        if wid:
+            vals["id"] = wid
+        add_wait(vals)
+    for r in (data.get("inventory") or []):
+        r = dict(r)
+        iid = int(r.get("id") or r.get("n") or 0)
+        vals = {f: r.get(f) for f in INV_FIELDS}
+        if iid:
+            vals["id"] = iid
+        con = _con()
+        try:
+            names = ",".join(vals.keys())
+            marks = ",".join("?" * len(vals))
+            con.execute("insert into inv_items (%s) values (%s)" % (names, marks), tuple(vals.values()))
+            con.commit()
+        finally:
+            con.close()
+    for r in (data.get("purchases") or []):
+        r = dict(r)
+        pid = _write("insert into inv_purchases (date,kind,wells_count,supplier,note,total_cost) values (?,?,?,?,?,?)",
+                     (r.get("date"), r.get("kind"), int(r.get("wells_count") or 0), r.get("supplier"),
+                      r.get("note"), r.get("total_cost")))
+        rows = [(pid, it.get("item_id"), it.get("name_ar"), it.get("unit"), it.get("qty"), it.get("cost"))
+                for it in (r.get("items") or [])]
+        if rows:
+            _write_many("insert into inv_purchase_items (purchase_id,item_id,name_ar,unit,qty,cost) "
+                        "values (?,?,?,?,?,?)", rows)
+    for r in (data.get("issues") or []):
+        r = dict(r)
+        iid = _write("insert into inv_issues (well_id,contractor,date,org_cost) values (?,?,?,?)",
+                     (int(r.get("well_id") or 0), r.get("contractor"), r.get("date"), r.get("org_cost")))
+        rows = [(iid, it.get("item_id"), it.get("name_ar"), it.get("name_en"), it.get("unit"),
+                 it.get("qty"), it.get("source"), it.get("cost")) for it in (r.get("items") or [])]
+        if rows:
+            _write_many("insert into inv_issue_items (issue_id,item_id,name_ar,name_en,unit,qty,source,cost) "
+                        "values (?,?,?,?,?,?,?,?)", rows)
+    return counts()
+
+
+# ===================== المزامنة مع تطبيق الأندرويد =====================
+
+SYNC_FIELDS = {
+    WELLS: WELL_FIELDS,
+    WAIT: WAIT_FIELDS,
+    INV: INV_FIELDS,
+    PUR: ["date", "kind", "wells_count", "supplier", "note", "total_cost"],
+    ISS: ["well_id", "contractor", "date", "org_cost"],
+}
+
+
+# ---------- تتبّع نسخة كل صف آخر مرة اتسحبت ----------
+# ملف جانبي جنب الداتا (مش جدول جوه wells.db) عشان ما نغيّرش شكل القاعدة.
+STATE_PATH = DB_PATH + ".sync_state.json"
+
+
+def _load_state():
+    try:
+        with open(STATE_PATH, encoding="utf-8") as f:
+            return json.load(f) or {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_state(state):
+    tmp = STATE_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(state, f, ensure_ascii=False)
+    os.replace(tmp, STATE_PATH)
+
+
+def _canon(v):
+    if isinstance(v, list):
+        return [_canon(x) for x in v]
+    if isinstance(v, dict):
+        return {k: _canon(v[k]) for k in sorted(v)}
+    if isinstance(v, float) and v == int(v):
+        return int(v)
+    return v
+
+
+def _row_hash(coll, row):
+    data = {f: _canon(row.get(f)) for f in SYNC_FIELDS.get(coll, []) if f in row}
+    if coll in (PUR, ISS):
+        data["items"] = _canon(row.get("items") or [])
+    return hashlib.sha1(json.dumps(data, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
+
+
+def _current_row(coll, n):
+    if coll == PUR:
+        rows = [r for r in purchases() if int(r["id"]) == int(n)]
+        return rows[0] if rows else None
+    if coll == ISS:
+        rows = [r for r in issues() if int(r["id"]) == int(n)]
+        return rows[0] if rows else None
+    if coll == WAIT:
+        rows = [r for r in waitlist() if int(r["id"]) == int(n)]
+        return rows[0] if rows else None
+    if coll == INV:
+        rows = [r for r in items() if int(r["id"]) == int(n)]
+        return rows[0] if rows else None
+    return well(_uid(WELLS, n))
+
+
+def _snapshot_for(coll, rows):
+    out = {}
+    for r in rows:
+        n = int(r.get("n") if "n" in r else r.get("id"))
+        out[str(n)] = _row_hash(coll, r)
+    return out
+
+
+def sync_pull():
+    out = {}
+    for coll, fields in SYNC_FIELDS.items():
+        if coll == PUR:
+            base = purchases()
+        elif coll == ISS:
+            base = issues()
+        elif coll == WAIT:
+            base = waitlist()
+        elif coll == INV:
+            base = items()
+        else:
+            base = wells()
+        rows = []
+        for r in base:
+            row = {"n": int(r["id"])}
+            for f in fields:
+                if f in r:
+                    row[f] = r[f]
+            if coll in (PUR, ISS):
+                row["items"] = r.get("items") or []
+            rows.append(row)
+        out[coll] = rows
+    _save_state({c: _snapshot_for(c, out.get(c) or []) for c in SYNC_FIELDS})
+    return out
+
+
+NATURAL_KEY = {
+    WELLS: ("well_no", "village", "well_name"),
+    WAIT: ("village", "area", "visit_date"),
+    INV: ("name_ar", "name_en"),
+    PUR: ("date", "supplier", "note"),
+    ISS: ("well_id", "date", "contractor"),
+}
+
+
+def _table_cols(con, table):
+    return [r[1] for r in con.execute("PRAGMA table_info(%s)" % table)]
+
+
+def _nkey(coll, row):
+    """مفتاح طبيعي بيمنع التكرار أول مزامنة.
+
+    للآبار: رقم البئر لوحده (لأنه فريد في الداتا)؛ لو مفيش رقم، القرية + اسم البئر.
+    """
+    if coll == WELLS:
+        no = str(row.get("well_no") or "").strip()
+        if no:
+            return ("no", no)
+        return ("nm", str(row.get("village") or "").strip(), str(row.get("well_name") or "").strip())
+    return tuple(str(row.get(f) or "").strip() for f in NATURAL_KEY.get(coll, ()))
+
+
+def _max_id(con, table):
+    r = con.execute("select max(id) from %s" % table).fetchone()
+    return int(r[0] or 0)
+
+
+def _next_id(con, table):
+    return _max_id(con, table) + 1
+
+
+def _upsert(con, coll, n, doc, force_new=False):
+    """يكتب صف واحد. بيرجع الرقم النهائي اللي اتحفظ بيه."""
+    t = TABLE[coll]
+    cols = _table_cols(con, t)
+    data = {k: v for k, v in doc.items() if k in cols}
+    if coll in (PUR, ISS):
+        items = doc.get("items")
+    else:
+        items = None
+    exists = con.execute("select id from %s where id=?" % t, (n,)).fetchone()
+    if exists and not force_new:
+        if data:
+            sets = ",".join("%s=?" % k for k in data)
+            con.execute("update %s set %s where id=?" % (t, sets), tuple(data.values()) + (n,))
+        saved = n
+    else:
+        data["id"] = n
+        names = ",".join(data.keys())
+        marks = ",".join("?" * len(data))
+        con.execute("insert into %s (%s) values (%s)" % (t, names, marks), tuple(data.values()))
+        saved = n
+    if coll == PUR and items is not None:
+        con.execute("delete from inv_purchase_items where purchase_id=?", (saved,))
+        con.executemany(
+            "insert into inv_purchase_items (purchase_id,item_id,name_ar,unit,qty,cost) values (?,?,?,?,?,?)",
+            [(saved, it.get("item_id"), it.get("name_ar"), it.get("unit"), it.get("qty"), it.get("cost"))
+             for it in items])
+    if coll == ISS and items is not None:
+        con.execute("delete from inv_issue_items where issue_id=?", (saved,))
+        con.executemany(
+            "insert into inv_issue_items (issue_id,item_id,name_ar,name_en,unit,qty,source,cost) "
+            "values (?,?,?,?,?,?,?,?)",
+            [(saved, it.get("item_id"), it.get("name_ar"), it.get("name_en"), it.get("unit"),
+              it.get("qty"), it.get("source"), it.get("cost")) for it in items])
+    return saved
+
+
+def _delete(con, coll, n):
+    t = TABLE[coll]
+    if coll == PUR:
+        con.execute("delete from inv_purchase_items where purchase_id=?", (n,))
+    if coll == ISS:
+        con.execute("delete from inv_issue_items where issue_id=?", (n,))
+    con.execute("delete from %s where id=?" % t, (n,))
+
+
+def sync_push(rows):
+    """رفع تعديلات التطبيق. كله في معاملة واحدة (transaction) عشان مفيش نص شغل.
+
+    حماية التعارض: كل صف ليه بصمة (hash) وقت آخر سحب. لو الصف اتغيّر على السيرفر
+    بعد آخر سحب (يعني حد عدّله من الكمبيوتر)، الرفع بتاعه بيترفض، والسيرفر بيرجّع
+    الصف الحالي في "conflicts" بدل ما يكتب فوق تعديل الكمبيوتر.
+    """
+    changed, mapping, conflicts, touched, removed = 0, {}, {}, [], []
+    state = _load_state()
+    con = _con()
+    try:
+        con.execute("BEGIN IMMEDIATE")
+        for coll, fields in SYNC_FIELDS.items():
+            t = TABLE[coll]
+            by_key = {}
+            for r in con.execute("select * from %s" % t):
+                d = dict(r)
+                by_key.setdefault(_nkey(coll, d), d["id"])
+            for row in (rows.get(coll) or []):
+                try:
+                    n = int(row.get("n") or 0)
+                except (TypeError, ValueError):
+                    continue
+                if n <= 0:
+                    continue
+                if row.get("deleted"):
+                    cur = _current_row(coll, n)
+                    prev = (state.get(coll) or {}).get(str(n))
+                    if cur is not None and prev is not None and _row_hash(coll, cur) != prev:
+                        conflicts.setdefault(coll, {})[str(n)] = cur
+                        continue
+                    _delete(con, coll, n)
+                    removed.append((coll, n))
+                    changed += 1
+                    continue
+                doc = {f: row[f] for f in fields if f in row}
+                if row.get("items") is not None and coll in (PUR, ISS):
+                    doc["items"] = row.get("items")
+                if row.get("new"):
+                    key = _nkey(coll, row)
+                    same = by_key.get(key)
+                    if same is not None:
+                        _upsert(con, coll, same, doc)
+                        mapping.setdefault(coll, {})[str(n)] = same
+                        touched.append((coll, same))
+                    else:
+                        fresh = _next_id(con, t)
+                        _upsert(con, coll, fresh, doc, force_new=True)
+                        by_key[key] = fresh
+                        mapping.setdefault(coll, {})[str(n)] = fresh
+                        touched.append((coll, fresh))
+                else:
+                    cur = _current_row(coll, n)
+                    prev = (state.get(coll) or {}).get(str(n))
+                    if cur is not None and prev is not None and _row_hash(coll, cur) != prev:
+                        conflicts.setdefault(coll, {})[str(n)] = cur
+                        continue
+                    _upsert(con, coll, n, doc)
+                    by_key.setdefault(_nkey(coll, row), n)
+                    touched.append((coll, n))
+                changed += 1
+        con.commit()
+    except Exception:
+        con.rollback()
+        raise
+    finally:
+        con.close()
+
+    # تحديث بصمات الصفوف اللي اتكتبت، ومسح بصمات المحذوف
+    for coll, n in touched:
+        cur = _current_row(coll, n)
+        if cur is not None:
+            state.setdefault(coll, {})[str(n)] = _row_hash(coll, cur)
+    for coll, n in removed:
+        state.get(coll, {}).pop(str(n), None)
+    _save_state(state)
+
+    return {"ok": True, "changed": changed, "map": mapping, "conflicts": conflicts}

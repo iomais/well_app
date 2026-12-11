@@ -4,7 +4,13 @@ import re
 
 from flask import Blueprint, jsonify, render_template, request
 
-import store
+import os
+
+# نفس اختيار طبقة البيانات اللي في app.py (فايربيز أو SQLite محلي)
+if os.environ.get("WELLS_BACKEND", "").strip().lower() == "sqlite":
+    import store_sqlite as store  # noqa: E402
+else:
+    import store  # noqa: E402
 
 bp = Blueprint("waitlist", __name__)
 

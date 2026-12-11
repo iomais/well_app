@@ -4,7 +4,12 @@ from flask import (Flask, Response, jsonify, redirect, render_template, request,
                    send_file, session, url_for)
 import openpyxl
 
-import store
+# اختيار طبقة البيانات: فايربيز (الافتراضي) أو قاعدة SQLite المحلية
+# لو WELLS_BACKEND=sqlite، الموقع بيقرأ ويكتب في data/wells.db على نفس الجهاز.
+if os.environ.get("WELLS_BACKEND", "").strip().lower() == "sqlite":
+    import store_sqlite as store  # noqa: E402
+else:
+    import store  # noqa: E402
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 DB = os.path.join(BASE, "data", "wells.db")          # القاعدة القديمة: للترحيل والنسخ بس
@@ -220,6 +225,11 @@ def _sync_token():
 
 
 def _sync_allowed():
+    # في الوضع المحلي (WELLS_BACKEND=sqlite) مفيش توكن مزامنة: السيرفر على جهاز
+    # واحد على الشبكة المحلية، وصاحب الجهاز هو الوحيد اللي بيوصل له.
+    # الموقع على النت (فايربيز) لسه بيمر على فحص التوكن زي ما هو.
+    if os.environ.get("WELLS_BACKEND", "").strip().lower() == "sqlite":
+        return True
     want = _sync_token()
     if not want:
         return False
@@ -280,6 +290,16 @@ function cp(id, b){var el=document.getElementById(id);var txt=el.textContent;
  else{var r=document.createRange();r.selectNodeContents(el);var s=window.getSelection();s.removeAllRanges();s.addRange(r);try{document.execCommand('copy');}catch(e){}done();}
 }
 </script></body></html>"""
+    if os.environ.get("WELLS_BACKEND", "").strip().lower() == "sqlite":
+        # الوضع المحلي: مفيش كود مزامنة، فبنشيل الكارت بتاعه من الصفحة.
+        token_card = ('<div class="card"><div class="k">كود المزامنة</div>\n'
+                      '  <div class="v"><code id="t">__TOKEN__</code>'
+                      '<button type="button" onclick="cp(\'t\',this)">نسخ</button></div></div>')
+        note_card = ('<div class="card"><div class="k">كود المزامنة</div>'
+                     '<p class="s">الوضع المحلي مش محتاج كود مزامنة. '
+                     'التطبيق بيسأل على الخانة دي، فاكتب فيها أي حاجة (مثلاً 1234) — '
+                     'السيرفر المحلي مش بيتحقق منها.</p></div>')
+        html = html.replace(token_card, note_card)
     html = html.replace("__URL__", url).replace("__TOKEN__", token)
     return Response(html, mimetype="text/html")
 

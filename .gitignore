@@ -8,3 +8,8 @@ firebase-admin.json
 google-services.json
 serviceAccountKey.json
 venv/
+
+# ملفات الوضع المحلي (بتتولد على الجهاز)
+*.sync_state.json
+.venv-local/
+local_sync_token.txt
