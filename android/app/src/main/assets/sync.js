@@ -1,6 +1,6 @@
-/* المزامنة: القاعدة المحلية هي الأساس (التطبيق شغال أوفلاين بالكامل)،
-   والزرار بيسحب الجديد من الموقع ويرفع اللي اتغيّر محلياً.
-   الموقع هو اللي بيكلم فايربيز بمفتاحه على السيرفر — مفيش أي مفتاح جوه التطبيق. */
+/* المزامنة: القاعدة المحلية هي الأساس (التطبيق شغال أوفلاين بالكامل).
+   الزرار بيسحب الجديد من سيرفر الكمبيوتر (لوكال هوست على نفس الواي فاي)
+   ويرفع اللي اتغيّر محلياً. مفيش أي سيرفر على النت ولا مفاتيح جوه التطبيق. */
 
 const SYNC_SHADOW = 'wells.sync.shadow';   // شكل الداتا آخر مرة اتزامنت
 const SYNC_AT = 'wells.sync.at';           // وقت آخر مزامنة ناجحة
@@ -15,6 +15,19 @@ const COLLS = ['wells', 'inventory', 'purchases', 'issues', 'waitlist'];
    أو لسه ما اتظبطتش. لو المستخدم قال نرجّعها دايمة، خليها false. */
 const CFG_HIDE_TOKEN = true;
 const CFG_URL_ONLY_ON_FAILURE = false;
+
+/* تنضيف مرة واحدة: أي عنوان قديم للسيرفر القديم (اللي على النت) بيتشال،
+   وأي توكن قديم بيتشال كمان. التطبيق بقى بيشتغل مع سيرفر الكمبيوتر بس.
+   ملاحظة: بنسيب "الشادو" (آخر حالة متزامنة) زي ما هو عشان ما نرفعش كل الصفوف تاني. */
+const OLD_HOSTS = ['pythonanywhere.com'];
+function purgeOldCfg() {
+  const u = localStorage.getItem(SYNC_URL) || '';
+  if (OLD_HOSTS.some(h => u.indexOf(h) >= 0)) {
+    localStorage.removeItem(SYNC_URL);
+    localStorage.removeItem(SYNC_TOKEN);
+  }
+}
+purgeOldCfg();
 
 const syncCfg = () => ({
   url: (localStorage.getItem(SYNC_URL) || '').replace(/\/$/, ''),
@@ -88,26 +101,26 @@ function mergeRemote(local, remote, pushing) {
 
 async function sitePull() {
   const cfg = syncCfg();
-  if (!cfg.url) throw new Error('لينك الموقع لسه مش متظبط');
+  if (!cfg.url) throw new Error('عنوان الكمبيوتر لسه مش متظبط');
   const r = await fetch(cfg.url + '/api/sync/pull', {
     headers: cfg.token ? {'Authorization': 'Bearer ' + cfg.token} : {}
   });
-  if (r.status === 401) throw new Error('توكن المزامنة غلط');
-  if (!r.ok) throw new Error('الموقع رد بخطأ (' + r.status + ')');
+  if (r.status === 401) throw new Error('الرفع مرفوض من السيرفر');
+  if (!r.ok) throw new Error('سيرفر الكمبيوتر رد بخطأ (' + r.status + ')');
   return await r.json();
 }
 
 async function sitePush(changes) {
   const cfg = syncCfg();
-  if (!cfg.url) throw new Error('لينك الموقع لسه مش متظبط');
+  if (!cfg.url) throw new Error('عنوان الكمبيوتر لسه مش متظبط');
   const r = await fetch(cfg.url + '/api/sync/push', {
     method: 'POST',
     headers: Object.assign({'Content-Type': 'application/json'},
       cfg.token ? {'Authorization': 'Bearer ' + cfg.token} : {}),
     body: JSON.stringify({rows: changes})
   });
-  if (r.status === 401) throw new Error('توكن المزامنة غلط');
-  if (!r.ok) throw new Error('الموقع رد بخطأ (' + r.status + ')');
+  if (r.status === 401) throw new Error('الرفع مرفوض من السيرفر');
+  if (!r.ok) throw new Error('سيرفر الكمبيوتر رد بخطأ (' + r.status + ')');
   return await r.json();
 }
 
@@ -182,7 +195,7 @@ async function syncNow() {
 function friendlyError(e) {
   const msg = String((e && e.message) || e || '');
   if (/Failed to fetch|NetworkError|Load failed/i.test(msg)) {
-    return 'مش قادر أوصل للموقع — اتأكد من النت ومن لينك الموقع';
+    return 'مش قادر أوصل للكمبيوتر — اتأكد إن السيرفر شغال، وإن التليفون على نفس الواي فاي، وإن العنوان في Settings صح';
   }
   return msg || 'حصل خطأ في المزامنة';
 }
