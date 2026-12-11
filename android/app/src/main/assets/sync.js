@@ -34,12 +34,26 @@ const syncCfg = () => ({
   token: localStorage.getItem(SYNC_TOKEN) || ''
 });
 
+/* قيمة موحّدة للمقارنة: 170 = «170» = «170.0» = 170.0، والفاضي/«null» = null.
+   (الأرقام اللي بتبدأ بصفر زي أرقام التليفون بتفضل نص زي ما هي) */
+function normScalar(v) {
+  if (v === undefined || v === null) return null;
+  if (typeof v === 'number') return isFinite(v) ? String(v) : String(v);
+  let s = String(v).trim();
+  if (s === '' || s.toLowerCase() === 'null') return null;
+  if (/^-?\d+(\.\d+)?$/.test(s) && !/^-?0\d/.test(s)) {
+    const n = Number(s);
+    if (isFinite(n)) return String(n);
+  }
+  return s;
+}
+
 const canon = v => {
   if (Array.isArray(v)) return '[' + v.map(canon).join(',') + ']';
   if (v && typeof v === 'object') {
     return '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + canon(v[k])).join(',') + '}';
   }
-  return JSON.stringify(v === undefined ? null : v);
+  return JSON.stringify(normScalar(v));
 };
 
 function shadowLoad() {
@@ -48,25 +62,25 @@ function shadowLoad() {
 function shadowSave(s) { localStorage.setItem(SYNC_SHADOW, JSON.stringify(s)); }
 function lastSyncAt() { return localStorage.getItem(SYNC_AT) || ''; }
 
-/* الصفوف اللي اتغيّرت محلياً من آخر مزامنة، والجديد منها بيتعلّم new */
-function localChanges(local, shadow, pulled) {
+/* الصفوف اللي اتغيّرت محلياً من آخر مزامنة، والجديد منها بيتعلّم new.
+   دي بتتحسب قبل السحب، عشان تعديل التليفون ميتغطاش بنسخة الكمبيوتر. */
+function localChanges(local, shadow) {
   const out = {};
   for (const c of COLLS) {
     const old = shadow[c] || {};
-    const skip = (pulled && pulled[c]) || new Set();
     out[c] = (local[c] || [])
-      .filter(r => !skip.has(r.n))
       .filter(r => canon(r) !== canon(old[r.n]))
       .map(r => (old[r.n] ? r : Object.assign({}, r, {new: true})));
   }
   return out;
 }
 
-/* أرقام الصفوف اللي نزلت من الموقع في السحب ده */
-function pulledKeys(remote) {
-  const m = {};
-  for (const c of COLLS) m[c] = new Set((remote[c] || []).map(r => r.n));
-  return m;
+/* الصفوف اللي لازم نحميها من نسخة السيرفر: أي صف اتغيّر محلياً.
+   (حتى في أول مزامنة، تعديل التليفون ميتغطاش بنسخة الكمبيوتر.) */
+function protectRows(changes) {
+  const out = {};
+  for (const c of COLLS) out[c] = changes[c] || [];
+  return out;
 }
 
 /* أي رد من جسر الأندرويد بيرجع JSON، ولو فيه error يبقى العملية فشلت */
@@ -146,18 +160,15 @@ async function syncNow() {
     const local = call('syncSnapshot');
     const shadow = shadowLoad();
 
-    // 1) نسحب الأول ونسجّل الأرقام اللي نزلت من الموقع
+    // 1) التغييرات المحلية الأول (مقارنة بآخر مزامنة) — قبل السحب
+    const changes = localChanges(local, shadow);
+
+    // 2) نسحب، وما نغطيش الصفوف اللي اتعدّلت محلياً بنسخة السيرفر
     const remote = await sitePull();
-    const pulled = pulledKeys(remote);
-    const {apply, count} = mergeRemote(local, remote, {});
+    const {apply, count} = mergeRemote(local, remote, protectRows(changes));
     if (count) {
       checkBridge(call('syncApply', JSON.stringify(apply)), 'حفظ اللي نزل من الموقع');
     }
-
-    // 2) التغييرات المحلية بتتحسب على الحالة الحقيقية بعد السحب،
-    //    ومن غير الصفوف اللي السحب لسه جايبها (مش منطقي نرفعها تاني)
-    const afterPull = call('syncSnapshot');
-    const changes = localChanges(afterPull, shadow, pulled);
 
     // 3) نرفع اللي اتغيّر محلياً فعلاً (الجديد بياخد رقم من الموقع)
     let sent = {changed: 0, map: {}};
