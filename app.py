@@ -291,15 +291,25 @@ function cp(id, b){var el=document.getElementById(id);var txt=el.textContent;
 }
 </script></body></html>"""
     if os.environ.get("WELLS_BACKEND", "").strip().lower() == "sqlite":
-        # الوضع المحلي: مفيش كود مزامنة، فبنشيل الكارت بتاعه من الصفحة.
+        # الوضع المحلي: مفيش كود مزامنة خالص — عنوان الكمبيوتر بس.
         token_card = ('<div class="card"><div class="k">كود المزامنة</div>\n'
                       '  <div class="v"><code id="t">__TOKEN__</code>'
                       '<button type="button" onclick="cp(\'t\',this)">نسخ</button></div></div>')
-        note_card = ('<div class="card"><div class="k">كود المزامنة</div>'
-                     '<p class="s">الوضع المحلي مش محتاج كود مزامنة. '
-                     'التطبيق بيسأل على الخانة دي، فاكتب فيها أي حاجة (مثلاً 1234) — '
-                     'السيرفر المحلي مش بيتحقق منها.</p></div>')
-        html = html.replace(token_card, note_card)
+        html = html.replace(token_card, '')
+        html = html.replace('<title>كود المزامنة — آبار أمة واحدة</title>',
+                            '<title>إعدادات المزامنة — آبار أمة واحدة</title>')
+        html = html.replace('<h1>كود المزامنة</h1>', '<h1>إعدادات المزامنة</h1>')
+        html = html.replace('<div class="k">لينك الموقع</div>', '<div class="k">عنوان الكمبيوتر</div>')
+        html = html.replace(
+            'دي البيانات اللي التطبيق محتاجها مرة واحدة. انسخ الاتنين وحطّهم في التطبيق من زرار «إعدادات».',
+            'ده عنوان الكمبيوتر اللي التطبيق محتاجه مرة واحدة. انسخه وحطه في التطبيق من أيقونة الإعدادات.')
+        html = html.replace(
+            '<ol><li>افتح التطبيق واضغط زرار «إعدادات».</li>\n'
+            '<li>الصق لينك الموقع، وبعده كود المزامنة.</li>\n'
+            '<li>اضغط «حفظ»، وبعدها زرار «مزامنة» هيشتغل.</li></ol>',
+            '<ol><li>افتح التطبيق ودوس أيقونة الترس (الإعدادات) فوق على الشمال.</li>\n'
+            '<li>الصق عنوان الكمبيوتر في خانة «عنوان الكمبيوتر» واضغط «حفظ».</li>\n'
+            '<li>ارجع ودوس زرار Sync — كده التطبيق متزامن مع الجهاز.</li></ol>')
     html = html.replace("__URL__", url).replace("__TOKEN__", token)
     return Response(html, mimetype="text/html")
 
