@@ -284,3 +284,4 @@ a{color:var(--brand);text-decoration:none}
 .slgmore{margin:6px 0 2px;font-size:11px;line-height:1.5;color:var(--mute);background:var(--bg);border-radius:7px;padding:5px 8px}
 .slgdiag{margin:6px 0 2px;font-size:11px;color:#8a5a00;background:#fff6e0;border:1px solid #f0dca8;border-radius:7px;padding:4px 8px}
 .cfgver{margin:2px 0 0;font-size:11px;color:var(--mute);text-align:center}
+.dmsline{display:block;margin-top:3px;color:var(--mute);font-size:11px;direction:ltr;unicode-bidi:isolate}

@@ -75,3 +75,39 @@ document.addEventListener('click', e => {
   const soon = e.target.closest('[data-soon]');
   if (soon) { toast(soon.dataset.soon + ' — في المرحلة القادمة'); }
 });
+
+/* عشرية -> درجة/دقيقة/ثانية للعرض بس (التخزين بيفضل عشري).
+   مثال: -4.891124, 35.86866 -> 4°53'28.0"S 35°52'07.2"E
+   بنقرّب للثانية العشرية، ولو وصلت 60 بننقل للدقيقة (ومنين للدرجة). */
+function toDms(lat, lng) {
+  if (!isFinite(lat) || !isFinite(lng)) return '';
+  const one = (v, pos, neg) => {
+    const sign = v < 0 ? neg : pos;
+    let a = Math.abs(v);
+    let d = Math.floor(a);
+    let rem = (a - d) * 60;
+    let m = Math.floor(rem);
+    let s = Math.round((rem - m) * 60 * 10) / 10;
+    if (s >= 60) { s -= 60; m += 1; }
+    if (m >= 60) { m -= 60; d += 1; }
+    return d + '\u00b0' + String(m).padStart(2, '0') + "'" + String(s.toFixed(1)).padStart(4, '0') + '"' + sign;
+  };
+  return one(lat, 'N', 'S') + ' ' + one(lng, 'E', 'W');
+}
+/* الإحداثيات من نص الخانة، لو كانت رقمية أو درجة/دقيقة/ثانية */
+function dmsText(v) {
+  const p = (typeof dms === 'function') ? dms(v) : null;
+  return p ? toDms(p.lat, p.lng) : '';
+}
+
+/* أسماء الأعلام بتتحول كابيتال وقت الحفظ (عربي مش بيتأثر) */
+const UP_KEYS = ['imam', 'village', 'area', 'well_name', 'visited_by', 'guide_name'];
+function upText(k, v) {
+  if (UP_KEYS.indexOf(k) < 0) return v;
+  return String(v == null ? '' : v).toUpperCase();
+}
+function upRow(o) {
+  const out = Object.assign({}, o);
+  UP_KEYS.forEach(k => { if (k in out) out[k] = upText(k, out[k]); });
+  return out;
+}

@@ -57,6 +57,52 @@ def clean_null_text():
         con.close()
 
 
+
+
+UPPER_COLS = {
+    "wells": ["imam", "village", "area", "well_name"],
+    "waitlist": ["village", "area", "imam", "visited_by", "guide_name"],
+}
+
+
+def upper_names():
+    """مرة واحدة: أسماء الأعلام تتحول كابيتال في الداتا القديمة، بعد نسخة أمان.
+    upper() في SQLite بتغيّر الحروف اللاتينية بس، فالعربي مش بيتأثر."""
+    if not os.path.exists(DB_PATH):
+        return 0
+    con = sqlite3.connect(DB_PATH)
+    try:
+        found = 0
+        for t, cols in UPPER_COLS.items():
+            have = [r[1] for r in con.execute("PRAGMA table_info(%s)" % t)]
+            for c in [x for x in cols if x in have]:
+                found += con.execute(
+                    "select count(*) from %s where %s is not null and %s <> upper(%s)" % (t, c, c, c)
+                ).fetchone()[0]
+        if not found:
+            return 0
+        bak = DB_PATH + ".bak-uppernames-" + dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+        try:
+            shutil.copy2(DB_PATH, bak)
+        except OSError:
+            return 0
+        for t, cols in UPPER_COLS.items():
+            have = [r[1] for r in con.execute("PRAGMA table_info(%s)" % t)]
+            for c in [x for x in cols if x in have]:
+                con.execute("update %s set %s = upper(%s) where %s is not null and %s <> upper(%s)"
+                            % (t, c, c, c, c, c))
+        con.commit()
+        return found
+    finally:
+        con.close()
+
+def _upper_val(field, v):
+    """أسماء الأعلام تتحول كابيتال وقت الاسترجاع كمان (العربي مش بيتأثر)."""
+    if isinstance(v, str) and field in ("imam", "village", "area", "well_name", "visited_by", "guide_name"):
+        return v.upper()
+    return v
+
+
 def _no_null(v):
     """أي قيمة جاية من نسخة احتياطية: النص "null" بيتحول لفاضي."""
     if isinstance(v, str) and v.strip().lower() == "null":
@@ -76,6 +122,7 @@ def _seed_if_missing():
 _seed_if_missing()
 try:
     clean_null_text()
+    upper_names()
 except Exception:
     pass
 
@@ -143,6 +190,51 @@ FIELD_LABELS = {
     "note": "ملاحظة", "total_cost": "التكلفة", "contractor": "المقاول",
     "org_cost": "تكلفة المؤسسة", "well_id": "البئر", "converted_at": "تاريخ التحويل",
 }
+
+
+
+def _is_blank(v):
+    return v is None or str(v).strip() == "" or str(v).strip().lower() == "null"
+
+
+def _new_row_log(coll, row, fields, ts, batch):
+    """سطر لكل خانة اتكتبت في صف جديد: من فارغ، إلى القيمة، اتجاه رفع."""
+    out = []
+    title = row_title(coll, row)
+    for f in fields:
+        if f not in row:
+            continue
+        v = row.get(f)
+        if _is_blank(v):
+            continue
+        out.append({
+            "ts": ts, "batch": batch, "device": "app", "coll": coll,
+            "title": title, "field": f, "old": "", "new": str(v),
+            "direction": "up", "status": "ok", "reason": "",
+        })
+    return out
+
+
+def _changed_row_log(coll, before, after, fields, ts, batch):
+    """سطر لكل خانة اتغيّرت بين نسختين من نفس الصف."""
+    out = []
+    before = before or {}
+    after = after or {}
+    title = row_title(coll, after)
+    for f in fields:
+        if f not in after:
+            continue
+        old_v, new_v = before.get(f), after.get(f)
+        if _canon(old_v) == _canon(new_v):
+            continue
+        out.append({
+            "ts": ts, "batch": batch, "device": "app", "coll": coll,
+            "title": title, "field": f,
+            "old": "" if old_v is None else str(old_v),
+            "new": "" if new_v is None else str(new_v),
+            "direction": "up", "status": "ok", "reason": "",
+        })
+    return out
 
 
 def row_title(coll, row):
@@ -572,14 +664,14 @@ def restore(data):
     for r in (data.get("wells") or []):
         r = dict(r)
         wid = int(r.get("id") or r.get("n") or 0) or None
-        vals = {f: _no_null(r.get(f)) for f in WELL_FIELDS}
+        vals = {f: _upper_val(f, _no_null(r.get(f))) for f in WELL_FIELDS}
         if wid:
             vals["id"] = wid
         add_well(vals, n=wid)
     for r in (data.get("waitlist") or []):
         r = dict(r)
         wid = int(r.get("id") or r.get("n") or 0) or None
-        vals = {f: _no_null(r.get(f)) for f in WAIT_FIELDS}
+        vals = {f: _upper_val(f, _no_null(r.get(f))) for f in WAIT_FIELDS}
         if wid:
             vals["id"] = wid
         add_wait(vals)
@@ -872,20 +964,19 @@ def sync_push(rows, batch=None, app_log=None):
                     key = _nkey(coll, row)
                     same = by_key.get(key)
                     if same is not None:
+                        before = _current_row(coll, same)
                         _upsert(con, coll, same, doc)
                         mapping.setdefault(coll, {})[str(n)] = same
                         touched.append((coll, same))
+                        log_rows.extend(_changed_row_log(coll, before, _current_row(coll, same) or doc,
+                                                         fields, ts, batch))
                     else:
                         fresh = _next_id(con, t)
                         _upsert(con, coll, fresh, doc, force_new=True)
                         by_key[key] = fresh
                         mapping.setdefault(coll, {})[str(n)] = fresh
                         touched.append((coll, fresh))
-                        log_rows.append({
-                            "ts": ts, "batch": batch, "device": "app", "coll": coll,
-                            "title": row_title(coll, _current_row(coll, fresh) or doc), "field": "إضافة صف جديد",
-                            "old": "", "new": "", "direction": "up", "status": "ok", "reason": "",
-                        })
+                        log_rows.extend(_new_row_log(coll, _current_row(coll, fresh) or doc, fields, ts, batch))
                 else:
                     cur = _current_row(coll, n)
                     # ممكن الرقم نفسه يكون بيشير لبئر مختلف على السيرفر (ترقيم متفرّع).
@@ -914,11 +1005,7 @@ def sync_push(rows, batch=None, app_log=None):
                         by_key[_nkey(coll, row)] = fresh
                         mapping.setdefault(coll, {})[str(row.get("n"))] = fresh
                         touched.append((coll, fresh))
-                        log_rows.append({
-                            "ts": ts, "batch": batch, "device": "app", "coll": coll,
-                            "title": row_title(coll, doc), "field": "إضافة صف جديد",
-                            "old": "", "new": "", "direction": "up", "status": "ok", "reason": "",
-                        })
+                        log_rows.extend(_new_row_log(coll, _current_row(coll, fresh) or doc, fields, ts, batch))
                         changed += 1
                         continue
                     prev = (state.get(coll) or {}).get(str(n))

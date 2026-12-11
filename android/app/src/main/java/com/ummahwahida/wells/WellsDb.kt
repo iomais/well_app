@@ -81,6 +81,46 @@ object WellsDb {
         }
     }
 
+
+    /** مرة واحدة: أسماء الأعلام في الداتا القديمة تتحول كابيتال (العربي مش بيتأثر)، بعد نسخة أمان. */
+    private fun upperNames(ctx: Context) {
+        val f = localFile(ctx)
+        if (!f.exists()) return
+        val cols = mapOf(
+            "wells" to listOf("imam", "village", "area", "well_name"),
+            "waitlist" to listOf("village", "area", "imam", "visited_by", "guide_name")
+        )
+        val db = open(ctx)
+        try {
+            val have = HashMap<String, List<String>>()
+            for ((t, cs) in cols) {
+                val list = ArrayList<String>()
+                db.rawQuery("PRAGMA table_info($t)", null).use { cu ->
+                    while (cu.moveToNext()) list.add(cu.getString(1))
+                }
+                have[t] = cs.filter { list.contains(it) }
+            }
+            var found = 0
+            for ((t, cs) in have) for (c in cs) {
+                db.rawQuery("SELECT count(*) FROM $t WHERE $c IS NOT NULL AND $c <> upper($c)", null).use { cu ->
+                    if (cu.moveToNext()) found += cu.getInt(0)
+                }
+            }
+            if (found == 0) return
+            try {
+                val bak = java.io.File(f.parentFile, f.name + ".bak-uppernames")
+                if (!bak.exists()) f.copyTo(bak, overwrite = true)
+            } catch (e: Exception) { return }
+            for ((t, cs) in have) for (c in cs) {
+                db.execSQL("UPDATE $t SET $c = upper($c) WHERE $c IS NOT NULL AND $c <> upper($c)")
+            }
+        } catch (e: Exception) {
+            // مش هنوقف التطبيق
+        } finally {
+            db.close()
+        }
+    }
+
     fun localFile(ctx: Context): File = File(ctx.filesDir, DB_NAME)
 
     /** ينسخ النسخة اللي في assets أول مرة بس، ويرجّع ملف القاعدة المحلي. */

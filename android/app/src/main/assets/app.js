@@ -93,7 +93,7 @@ function card(r) {
       <div><small>الإمام</small>${cell(r, 'imam')}</div>
       <div><small>رقم الإمام</small>${cell(r, 'imam_phone')}</div>
       <div><small>تاريخ الافتتاح</small>${cell(r, 'open_date')}</div>
-      <div class="loc"><small>الموقع</small>${locCell(r)}</div>
+      <div class="loc"><small>الموقع</small>${locCell(r)}${dmsText(r.location) ? `<span class="dmsline ltr">${dmsText(r.location)}</span>` : ''}</div>
     </div>
   </article>`;
 }
@@ -153,7 +153,7 @@ function closeForm() {
 
 function collect() {
   const o = {};
-  FIELDS.forEach(([key]) => { o[key] = ($('#f_' + key).value || '').trim(); });
+  FIELDS.forEach(([key]) => { o[key] = upText(key, ($('#f_' + key).value || '').trim()); });
   if (editId) o.id = editId;
   return o;
 }

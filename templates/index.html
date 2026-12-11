@@ -170,6 +170,7 @@ th{font-size:12px}
 .slgf{padding:9px 16px 13px;border-top:1px solid var(--line);display:flex;justify-content:flex-end}
 .slgf .btn{padding:9px 26px;font-size:14px}
 .verline{max-width:1400px;margin:0 auto;padding:8px 16px 18px;color:var(--mute);font-size:11.5px;text-align:center}
+.dmsline{display:block;margin-top:3px;color:var(--mute);font-size:11.5px;direction:ltr;unicode-bidi:isolate}
 </style>
 </head>
 <body>
@@ -191,7 +192,7 @@ th{font-size:12px}
   </div>
   </div></div>
   <div class="tw"><table><thead><tr id="head"></tr></thead><tbody id="body"></tbody></table><div id="none" class="empty" hidden>لا توجد نتائج</div></div>
-<div class="verline">النسخة 10 — 11/12/2026</div>
+<div class="verline">النسخة 11 — 11/12/2026</div>
 </main>
 
 <dialog id="card"><div>
@@ -252,9 +253,47 @@ const mainCols=()=>order.filter(k=>k==='well_name'||visible.includes(k)).map(k=>
 let rows = [], sortKey = null, sortDir = 1, editId = null, waitId = null;
 const $ = s => document.querySelector(s);
 const isNullText = v => typeof v === 'string' && v.trim().toLowerCase() === 'null';
+
+/* عشرية -> درجة/دقيقة/ثانية للعرض بس (التخزين بيفضل عشري).
+   مثال: -4.891124, 35.86866 -> 4°53'28.0"S 35°52'07.2"E
+   بنقرّب للثانية العشرية، ولو وصلت 60 بننقل للدقيقة (ومنين للدرجة). */
+function toDms(lat, lng) {
+  if (!isFinite(lat) || !isFinite(lng)) return '';
+  const one = (v, pos, neg) => {
+    const sign = v < 0 ? neg : pos;
+    let a = Math.abs(v);
+    let d = Math.floor(a);
+    let rem = (a - d) * 60;
+    let m = Math.floor(rem);
+    let s = Math.round((rem - m) * 60 * 10) / 10;
+    if (s >= 60) { s -= 60; m += 1; }
+    if (m >= 60) { m -= 60; d += 1; }
+    return d + '\u00b0' + String(m).padStart(2, '0') + "'" + String(s.toFixed(1)).padStart(4, '0') + '"' + sign;
+  };
+  return one(lat, 'N', 'S') + ' ' + one(lng, 'E', 'W');
+}
+/* الإحداثيات من نص الخانة، لو كانت رقمية أو درجة/دقيقة/ثانية */
+function dmsText(v) {
+  const p = (typeof dms === 'function') ? dms(v) : null;
+  return p ? toDms(p.lat, p.lng) : '';
+}
+
 const esc = s => String((s === null || s === undefined || isNullText(s)) ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const status = r => r.open_date ? 'ok' : (r.start_date ? 'dr' : 'no');
 const SLABEL = {ok:'مفتوح', dr:'قيد الحفر', no:'لم يبدأ'};
+
+
+/* أسماء الأعلام بتتحول كابيتال وقت الحفظ (عربي مش بيتأثر) */
+const UP_KEYS = ['imam', 'village', 'area', 'well_name', 'visited_by', 'guide_name'];
+function upText(k, v) {
+  if (UP_KEYS.indexOf(k) < 0) return v;
+  return String(v == null ? '' : v).toUpperCase();
+}
+function upRow(o) {
+  const out = Object.assign({}, o);
+  UP_KEYS.forEach(k => { if (k in out) out[k] = upText(k, out[k]); });
+  return out;
+}
 
 function dms(s) { // 4°53'28.1"S 35°52'07.2"E  أو  -4.891124, 35.86866  -> {lat,lng}
   let t = String(s == null ? '' : s).trim();
@@ -329,7 +368,7 @@ const J=(m,u,b)=>fetch(u,{method:m,headers:{'Content-Type':'application/json'},b
 const strip=r=>{const o={};FIELDS.forEach(f=>o[f.key]=r[f.key]);return o};
 $('#f').addEventListener('submit',async e=>{
   if(e.submitter.value!=='ok') return;
-  const body=Object.fromEntries(new FormData($('#f')));
+  const body=upRow(Object.fromEntries(new FormData($('#f'))));
   if(editId){
     const prev=strip(rows.find(r=>r.id==editId)), id=editId;
     await J('PUT','/api/wells/'+id,body);
@@ -423,7 +462,9 @@ function showCard(id){
   $('#ct').textContent=r.well_name||'(بدون اسم)';
   $('#cb').innerHTML=`<span class="badge b-${status(r)}">${SLABEL[status(r)]}</span>`;
   $('#cs').innerHTML='';
-  $('#ck').innerHTML=FIELDS.filter(f=>f.key!=='well_name').map(f=>f.key==='notes'
+  $('#ck').innerHTML=FIELDS.filter(f=>f.key!=='well_name').map(f=>f.key==='location'
+    ? `<div><small>${f.label}</small>${cell(r,f.key)}${dmsText(r.location)?`<div class="dmsline ltr">${dmsText(r.location)}</div>`:''}</div>`
+    : f.key==='notes'
     ? `<div style="grid-column:1/-1"><small>${f.label}</small><textarea id="cn" rows="3" style="width:100%;white-space:pre-line">${esc(r.notes||'')}</textarea><button class="primary" id="cns" style="margin-top:6px">حفظ الملاحظات</button></div>`
     : `<div><small>${f.label}</small>${cell(r,f.key)}</div>`).join('');
   $('#card').showModal();

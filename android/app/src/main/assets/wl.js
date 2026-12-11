@@ -64,7 +64,7 @@ function refreshWaitlist() {
 
 function addWait() {
   const body = {};
-  WLF.forEach(([k]) => { body[k] = ($('#wl_' + k).value || '').trim(); });
+  WLF.forEach(([k]) => { body[k] = upText(k, ($('#wl_' + k).value || '').trim()); });
   if (!body.village) { toast('اسم القرية مطلوب.'); return; }
   if (body.priority !== '') {
     const p = parseNum(body.priority);

@@ -212,6 +212,9 @@ object Backup {
         return out
     }
 
+    /** أعمدة أسماء الأعلام: بتتحول كابيتال وقت الاسترجاع (العربي مش بيتأثر). */
+    private val UP_COLS = setOf("imam", "village", "area", "well_name", "visited_by", "guide_name")
+
     private fun tableColumns(d: SQLiteDatabase): Map<String, List<String>> {
         val out = HashMap<String, List<String>>()
         for (t in TABLES) {
@@ -233,7 +236,10 @@ object Backup {
         // النص "null" في أي نسخة قديمة بيتحول لفاضي (NULL) وقت الاسترجاع
         val args = use.map { k ->
             if (row.isNull(k)) null
-            else row.get(k).let { v -> if (v is String && v.trim().equals("null", true)) null else v }
+            else row.get(k).let { v ->
+                if (v is String && v.trim().equals("null", true)) null
+                else if (v is String && UP_COLS.contains(k)) v.uppercase() else v
+            }
         }.toTypedArray()
         d.execSQL(sql, args)
         return true
