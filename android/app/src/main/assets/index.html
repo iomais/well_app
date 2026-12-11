@@ -172,12 +172,9 @@
 <div class="cfgmodal" id="cfgmodal" hidden>
   <div class="cfgbox" role="dialog" aria-modal="true" aria-labelledby="cfg-title">
     <h3 id="cfg-title">إعدادات المزامنة</h3>
-    <p class="cfghint">انسخ اللينك والكود من صفحة المزامنة في الموقع، والصقهم هنا مرة واحدة.</p>
-    <label>لينك الموقع
-      <input id="cfg-url" type="url" dir="ltr" autocomplete="off" placeholder="https://...">
-    </label>
-    <label>كود المزامنة
-      <input id="cfg-token" type="text" dir="ltr" autocomplete="off" placeholder="الصق الكود هنا">
+    <p class="cfghint">عنوان الكمبيوتر اللي شغال عليه الموقع (زي http://192.168.1.7:8000).</p>
+    <label id="cfg-url-row">عنوان الكمبيوتر
+      <input id="cfg-url" type="url" dir="ltr" autocomplete="off" placeholder="http://192.168.1.7:8000">
     </label>
     <div class="cfgrow">
       <button type="button" class="btn primary" id="cfg-save">حفظ</button>

@@ -9,6 +9,13 @@ const SYNC_TOKEN = 'wells.sync.token';     // توكن المزامنة
 
 const COLLS = ['wells', 'inventory', 'purchases', 'issues', 'waitlist'];
 
+/* ====== واجهة إعدادات المزامنة ======
+   CFG_HIDE_TOKEN: خانة «كود المزامنة» متشالة من الواجهة (الوضع المحلي مش محتاج كود).
+   CFG_URL_ONLY_ON_FAILURE: خانة «عنوان السيرفر» متخفية، وبتظهر بس لو المزامنة فشلت
+   أو لسه ما اتظبطتش. لو المستخدم قال نرجّعها دايمة، خليها false. */
+const CFG_HIDE_TOKEN = true;
+const CFG_URL_ONLY_ON_FAILURE = false;
+
 const syncCfg = () => ({
   url: (localStorage.getItem(SYNC_URL) || '').replace(/\/$/, ''),
   token: localStorage.getItem(SYNC_TOKEN) || ''
@@ -83,7 +90,7 @@ async function sitePull() {
   const cfg = syncCfg();
   if (!cfg.url) throw new Error('لينك الموقع لسه مش متظبط');
   const r = await fetch(cfg.url + '/api/sync/pull', {
-    headers: {'Authorization': 'Bearer ' + cfg.token}
+    headers: cfg.token ? {'Authorization': 'Bearer ' + cfg.token} : {}
   });
   if (r.status === 401) throw new Error('توكن المزامنة غلط');
   if (!r.ok) throw new Error('الموقع رد بخطأ (' + r.status + ')');
@@ -95,7 +102,8 @@ async function sitePush(changes) {
   if (!cfg.url) throw new Error('لينك الموقع لسه مش متظبط');
   const r = await fetch(cfg.url + '/api/sync/push', {
     method: 'POST',
-    headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cfg.token},
+    headers: Object.assign({'Content-Type': 'application/json'},
+      cfg.token ? {'Authorization': 'Bearer ' + cfg.token} : {}),
     body: JSON.stringify({rows: changes})
   });
   if (r.status === 401) throw new Error('توكن المزامنة غلط');
@@ -114,9 +122,9 @@ async function syncNow() {
     return;
   }
   const cfgNow = syncCfg();
-  if (!cfgNow.url || !cfgNow.token) {
+  if (!cfgNow.url) {
     openCfg();
-    toast('إعدادات المزامنة فاضية — حط لينك الموقع وكود المزامنة الأول');
+    toast('محتاج تحدد عنوان الكمبيوتر الأول');
     return;
   }
   syncing = true;
@@ -163,6 +171,7 @@ async function syncNow() {
     toast('تمت المزامنة' + (count ? ' — نزل ' + count : '') + (up ? ' — رفع ' + up : ''));
   } catch (e) {
     paintSync();
+    if (CFG_URL_ONLY_ON_FAILURE) openCfg();
     toast(friendlyError(e));
   } finally {
     syncing = false;
@@ -208,7 +217,7 @@ function paintSync(msg) {
   if (!when) return;
   const cfg = syncCfg();
   if (msg) { when.textContent = msg; return; }
-  if (!cfg.url || !cfg.token) { when.textContent = 'setup needed'; return; }
+  if (!cfg.url) { when.textContent = 'setup needed'; return; }
   when.textContent = fmtWhen(lastSyncAt());
 }
 
@@ -220,7 +229,7 @@ function openCfg() {
   const cfg = syncCfg();
   const u = document.getElementById('cfg-url');
   const t = document.getElementById('cfg-token');
-  if (u) u.value = cfg.url || 'https://ummahwells.pythonanywhere.com';
+  if (u) u.value = cfg.url || '';
   if (t) t.value = cfg.token || '';
   box.hidden = false;
   if (u) setTimeout(() => u.focus(), 30);
@@ -236,10 +245,12 @@ function saveCfg() {
   const t = (document.getElementById('cfg-token') || {}).value || '';
   const url = u.trim().replace(/\/+$/, '');
   const token = t.trim();
-  if (!url) { toast('اكتب لينك الموقع'); return; }
-  if (!token) { toast('الصق كود المزامنة'); return; }
+  if (!url) { toast('اكتب عنوان الكمبيوتر'); return; }
   localStorage.setItem(SYNC_URL, url);
-  localStorage.setItem(SYNC_TOKEN, token);
+  if (!CFG_HIDE_TOKEN) {
+    if (!token) { toast('الصق كود المزامنة'); return; }
+    localStorage.setItem(SYNC_TOKEN, token);
+  }
   closeCfg();
   paintSync();
   toast('تم حفظ إعدادات المزامنة');
@@ -249,7 +260,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const b = document.getElementById('nav-sync');
   if (b) b.addEventListener('click', syncNow);
   const c = document.getElementById('nav-cfg');
-  if (c) c.addEventListener('click', openCfg);
+  if (c) {
+    c.addEventListener('click', openCfg);
+    if (CFG_URL_ONLY_ON_FAILURE) c.style.display = 'none';
+  }
   const bk = document.getElementById('nav-backup');
   if (bk) bk.addEventListener('click', doBackup);
   const rc = document.getElementById('nav-recovery');
