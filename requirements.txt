@@ -1,3 +1,5 @@
 flask>=3.0
 openpyxl>=3.1
-google-cloud-firestore>=2.13
+# الوضع المحلي (الافتراضي) مش محتاج google-cloud-firestore.
+# لو حبيت تشغل بـ WELLS_BACKEND=firestore بس، سطّبها لوحدها:
+#   pip install google-cloud-firestore>=2.13
