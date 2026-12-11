@@ -58,7 +58,7 @@ function dms(s) { // 4°53'28.1"S 35°52'07.2"E  أو  -4.891124, 35.86866  -> {
 
 function locCell(r) {
   const v = r.location;
-  if (v === null || v === undefined || String(v).trim() === '') return '<span class="muted">—</span>';
+  if (blank(v)) return '<span class="muted">—</span>';
   const p = dms(v);
   if (p) return `<a class="ltr" href="https://www.google.com/maps?q=${p.lat},${p.lng}">${esc(v)}</a>`;
   if (/^https?:\/\//i.test(String(v).trim())) return `<a class="ltr" href="${esc(String(v).trim())}">${esc(v)}</a>`;
@@ -67,7 +67,7 @@ function locCell(r) {
 
 function cell(r, k) {
   const v = r[k];
-  if (v === null || v === undefined || String(v).trim() === '') return '<span class="muted">—</span>';
+  if (blank(v)) return '<span class="muted">—</span>';
   if (k === 'imam_phone') return `<a class="ltr" href="tel:${esc(v)}">${esc(v)}</a>`;
   if (k === 'well_no' || k === 'start_date' || k === 'open_date') return `<b class="ltr">${esc(v)}</b>`;
   return `<b>${esc(v)}</b>`;
@@ -80,7 +80,7 @@ function card(r) {
   const no = String(r.well_no ?? '').trim();
   return `<article class="card">
     <div class="ch">
-      <h2 class="cn">${r.well_name ? esc(r.well_name) : '(بدون اسم)'}${no ? ` <span class="wno ltr">${esc(no)}</span>` : ''}</h2>
+      <h2 class="cn">${blank(r.well_name) ? '(بدون اسم)' : esc(r.well_name)}${no ? ` <span class="wno ltr">${esc(no)}</span>` : ''}</h2>
       <span class="badge b-${st}">${SLABEL[st]}</span>
       <button type="button" class="btn edit" data-edit="${esc(r.id)}">${PENCIL}<span>تعديل</span></button>
     </div>
@@ -129,7 +129,7 @@ function openForm(row, fromWaitId) {
     ? `${row.well_name || '(بدون اسم)'}${row.well_no ? ' — رقم ' + row.well_no : ''}`
     : (waitId ? `من قائمة الانتظار${row && row.village ? ' — ' + row.village : ''}` : 'بئر جديد');
   $('#fields').innerHTML = FIELDS.map(([key, label, type, cls]) => {
-    const v = row && row[key] != null ? esc(row[key]) : '';
+    const v = row && !blank(row[key]) ? esc(row[key]) : '';
     const extra = cls === 'ltr' ? ' dir="ltr"' : '';
     if (type === 'textarea') {
       return `<div class="fld full"><label for="f_${key}">${label}</label><textarea id="f_${key}" name="${key}" placeholder="ملاحظات عن البئر...">${v}</textarea></div>`;
@@ -218,4 +218,7 @@ $('#fsave').addEventListener('click', saveForm);
 $('#fcancel').addEventListener('click', closeForm);
 $('#fclose').addEventListener('click', closeForm);
 
-loadWells().then(d => { rows = d; fillVillages(); render(); });
+/* بنضّف أي خانة فيها النص "null" (من نسخ قديمة) قبل العرض */
+const cleanRow = r => { const o = Object.assign({}, r); for (const k in o) o[k] = clean(o[k]); return o; };
+
+loadWells().then(d => { rows = (d || []).map(cleanRow); fillVillages(); render(); });

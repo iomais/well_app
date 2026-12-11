@@ -164,7 +164,7 @@ function renderWells() {
   $('#wlist').innerHTML = list.map(w => `<button type="button" class="witem ${String(w.id) === String(selWell) ? 'on' : ''}" data-wid="${w.id}">
       <span class="no ltr">${esc(w.well_no || '—')}</span>
       <span class="nm">${esc(w.well_name || '(بدون اسم)')}</span>
-      <span class="vg">${esc(w.village || '')}${w.area ? ' / ' + esc(w.area) : ''}</span>
+      <span class="vg">${esc(clean(w.village))}${blank(w.area) ? '' : ' / ' + esc(w.area)}</span>
     </button>`).join('') || '<div class="muted small" style="padding:10px">لا توجد نتائج.</div>';
   const w = INV.wells.find(x => String(x.id) === String(selWell));
   $('#wsel').innerHTML = w ? `البئر المختار: <b>${esc(wlLabel(w))}</b>` : 'لم يتم اختيار بئر.';

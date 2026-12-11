@@ -5,6 +5,12 @@ const $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 const bridge = () => (window.AndroidData || null);
 
+/* خانة فاضية؟ null أو فاضي أو النص "null" (نسخ قديمة سجّلت الكلمة نفسها).
+   بنستخدمها في كل مكان بيتعرض فيه نص، عشان الكارت يطلع فاضي مش "null". */
+const blank = v => v === null || v === undefined
+  || String(v).trim() === '' || String(v).trim().toLowerCase() === 'null';
+const clean = v => (blank(v) ? '' : v);
+
 /* نداء الجسر (قراءة أو حفظ). بيرمي الخطأ لو رجع {error}. */
 function call(name, arg) {
   const b = bridge();

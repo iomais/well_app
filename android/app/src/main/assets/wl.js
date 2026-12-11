@@ -26,7 +26,7 @@ function buildWlForm() {
 
 function wlVal(r, k) {
   const v = r[k];
-  return v === null || v === undefined || String(v).trim() === '' ? '<span class="muted">—</span>' : esc(v);
+  return blank(v) ? '<span class="muted">—</span>' : esc(v);
 }
 
 function wlCard(r) {

@@ -40,11 +40,10 @@ function mapOverlay() {
 
 function popupHtml(r) {
   const p = dms(r.location);
-  const line = (k, v) => (v === null || v === undefined || String(v).trim() === '')
-    ? '' : `<div class="mrow"><span>${k}</span><b>${esc(v)}</b></div>`;
+  const line = (k, v) => blank(v) ? '' : `<div class="mrow"><span>${k}</span><b>${esc(v)}</b></div>`;
   const gmap = p ? `<a class="mgo" href="https://www.google.com/maps?q=${p.lat},${p.lng}">افتح في خرائط جوجل</a>` : '';
   return `<div class="mpop">
-    <div class="mhead">${esc(r.well_name || 'بئر')}${r.well_no ? ' — رقم ' + esc(r.well_no) : ''}</div>
+    <div class="mhead">${esc(blank(r.well_name) ? 'بئر' : r.well_name)}${blank(r.well_no) ? '' : ' — رقم ' + esc(r.well_no)}</div>
     ${line('القرية', r.village)}
     ${line('الحي', r.area)}
     ${line('الإمام', r.imam)}

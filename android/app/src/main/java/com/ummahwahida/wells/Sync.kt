@@ -28,6 +28,18 @@ object Sync {
         o.put(k, if (v == null) JSONObject.NULL else v)
     }
 
+    /** نص من القاعدة المحلية وقت الرفع: النص "null" بيتبعت فاضي، مش كلمة null. */
+    private fun putText(o: JSONObject, k: String, v: String?) {
+        o.put(k, if (v == null || v.trim().equals("null", true)) JSONObject.NULL else v)
+    }
+
+    /** نص جاي من السيرفر: null أو النص "null" بيتحولوا لفاضي (مش بنخزّن كلمة null). */
+    private fun str(o: JSONObject, k: String): String {
+        if (o.isNull(k)) return ""
+        val s = o.optString(k, "").trim()
+        return if (s.equals("null", true)) "" else s
+    }
+
     // ======================= قراءة محلية =======================
 
     /** كل الداتا المحلية بشكل مستندات السيرفر (n بدل id) — دي اللي بتتبعت. */
@@ -39,7 +51,7 @@ object Sync {
             db.rawQuery("SELECT id,${WELL_COLS.joinToString(",")} FROM wells ORDER BY id", null).use { c ->
                 while (c.moveToNext()) {
                     val o = JSONObject().put("n", c.getInt(0))
-                    WELL_COLS.forEachIndexed { i, k -> put(o, k, c.getString(i + 1)) }
+                    WELL_COLS.forEachIndexed { i, k -> putText(o, k, c.getString(i + 1)) }
                     wells.put(o)
                 }
             }
@@ -133,7 +145,7 @@ object Sync {
                         if (o.optBoolean("deleted", false)) {
                             db.execSQL("DELETE FROM wells WHERE id=?", arrayOf<Any?>(n)); changed++
                         } else {
-                            val args = (WELL_COLS.map { o.optString(it, "").ifEmpty { null } } + n).toTypedArray()
+                            val args = (WELL_COLS.map { str(o, it).ifEmpty { null } } + n).toTypedArray()
                             db.execSQL("INSERT OR REPLACE INTO wells (${WELL_COLS.joinToString(",")},id) VALUES " +
                                 "(${WELL_COLS.joinToString(",") { "?" }},?)", args)
                             changed++
@@ -238,12 +250,12 @@ object Sync {
                                 "INSERT OR REPLACE INTO waitlist (id,village,area,visit_date,visited_by,guide_name,guide_phone,priority,notes,well_id,converted_at) " +
                                     "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                                 arrayOf<Any?>(
-                                    n, o.optString("village", ""), o.optString("area", ""),
-                                    o.optString("visit_date", ""), o.optString("visited_by", ""),
-                                    o.optString("imam", ""), o.optString("imam_phone", ""),
-                                    o.optString("guide_phone", ""),
+                                    n, str(o, "village"), str(o, "area"),
+                                    str(o, "visit_date"), str(o, "visited_by"),
+                                    str(o, "imam"), str(o, "imam_phone"),
+                                    str(o, "guide_phone"),
                                     if (o.isNull("priority")) null else o.optInt("priority", 0),
-                                    o.optString("notes", ""),
+                                    str(o, "notes"),
                                     if (o.isNull("well_id")) null else o.optInt("well_id", 0),
                                     if (o.isNull("converted_at")) null else o.optString("converted_at", "")
                                 )
