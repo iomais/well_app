@@ -58,6 +58,13 @@ object WellsDb {
                 if (!cols.contains("guide_name")) {
                     d.execSQL("ALTER TABLE waitlist ADD COLUMN guide_name TEXT")
                 }
+                // سجل المزامنة (نفس شكل السجل على الموقع)
+                d.execSQL(
+                    "CREATE TABLE IF NOT EXISTS sync_log (" +
+                        "id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, batch TEXT NOT NULL, " +
+                        "device TEXT NOT NULL, coll TEXT, title TEXT, field TEXT, old_value TEXT, " +
+                        "new_value TEXT, direction TEXT, status TEXT NOT NULL, reason TEXT)"
+                )
             }
         } catch (e: Exception) {
             // لو الترقية فشلت منسيبش التطبيق يقف؛ الشاشة هتشتغل بالقديم

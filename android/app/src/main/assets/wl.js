@@ -4,7 +4,7 @@ const WLF = [
   ['village', 'اسم القرية', 'text', 'req'],
   ['area', 'اسم الحي', 'text'],
   ['visit_date', 'تاريخ الزيارة', 'date'],
-  ['visited_by', 'مين زارها', 'text'],
+  ['visited_by', 'مَن قام بالزيارة', 'text'],
   ['guide_name', 'اسم المرشد', 'text'],
   ['guide_phone', 'رقم هاتف المرشد', 'tel', 'ltr'],
   ['priority', 'الأولوية (1 إلى 10)', 'number'],
@@ -41,7 +41,7 @@ function wlCard(r) {
     <div class="wl-kv">
       <span><small>الحي</small><b>${wlVal(r, 'area')}</b></span>
       <span><small>تاريخ الزيارة</small><b>${r.visit_date ? `<span class="ltr">${esc(fmtDate(r.visit_date))}</span>` : '—'}</b></span>
-      <span><small>مين زارها</small><b>${wlVal(r, 'visited_by')}</b></span>
+      <span><small>مَن قام بالزيارة</small><b>${wlVal(r, 'visited_by')}</b></span>
       <span><small>المرشد</small><b>${wlVal(r, 'guide_name')}</b></span>
       <span class="full"><small>هاتف المرشد</small><b>${ph(r.guide_phone)}</b></span>
       ${r.notes ? `<span class="full"><small>ملاحظات</small><b>${esc(r.notes)}</b></span>` : ''}
@@ -72,7 +72,7 @@ function addWait() {
   }
   try {
     call('waitAdd', JSON.stringify(body));
-    toast('اتضافت للقائمة ✓');
+    toast('تمت الإضافة إلى القائمة ✓');
     WLF.forEach(([k]) => { $('#wl_' + k).value = ''; });
     closeScreen('wlform');
     refreshWaitlist();

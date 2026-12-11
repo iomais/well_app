@@ -132,13 +132,49 @@ th{font-size:12px}
   .df button{flex:1 1 calc(50% - 6px)}
   input,select,textarea{font-size:14px}
 }
+
+/* ===== نافذة سجل المزامنة ===== */
+#slgdlg{width:min(620px,94vw);padding:0;border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink)}
+#slgdlg::backdrop{background:rgba(8,26,22,.55)}
+.slgwrap{display:flex;flex-direction:column;max-height:86vh}
+.slgh{display:flex;align-items:flex-start;gap:12px;padding:14px 16px 11px;border-bottom:1px solid var(--line)}
+.slgh h3{margin:0;font-size:18px;font-weight:700;color:var(--brand)}
+.slgh .sub{font-size:12.5px;color:var(--mute);margin-top:4px}
+.slgx{flex:none;width:32px;height:32px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--ink);
+  font:inherit;font-size:16px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.slgt{flex:1 1 auto;text-align:right}
+.slgb{padding:10px 16px 4px;overflow-y:auto;max-height:60vh;overscroll-behavior:contain}
+.slgbatch{margin-bottom:10px}
+.slgbh{display:flex;align-items:center;gap:8px;margin:2px 0 6px}
+.slgbh b{font-size:12.5px;color:var(--brand);font-weight:700}
+.slgbh i{flex:1 1 auto;height:1px;background:var(--line)}
+.slgchg{border:1px solid var(--line);border-radius:10px;padding:7px 11px;margin-bottom:6px;background:var(--card)}
+.slgch{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px}
+.slgch b{font-size:13px;font-weight:700;min-width:0;overflow-wrap:anywhere}
+.slgdir{flex:none;font-size:11px;padding:2px 9px;border-radius:99px;color:#fff;white-space:nowrap;font-weight:600}
+.slgdir.down{background:#1a73e8}
+.slgdir.up{background:#b7791f}
+.slgln{font-size:12.5px;line-height:1.5;display:flex;gap:6px}
+.slgln .k{color:var(--mute);flex:none;min-width:26px}
+.slgln .old{color:#9a5b5b;overflow-wrap:anywhere}
+.slgln .new{color:var(--ok);font-weight:700;overflow-wrap:anywhere}
+.slgsec{display:flex;align-items:center;gap:10px;margin:10px 0 6px}
+.slgsec span{font-size:13px;font-weight:700;color:var(--bad);white-space:nowrap}
+.slgsec i{flex:1 1 auto;height:1px;background:#f0cfcf}
+.slgrej{border:1px solid #f0cfcf;background:color-mix(in srgb,var(--bad) 7%,transparent);border-radius:10px;padding:6px 10px;margin-bottom:6px}
+.slgrej .t{font-size:12.5px;font-weight:700;color:var(--bad);margin-bottom:2px}
+.slgrej .r{font-size:11.5px;line-height:1.45;color:var(--bad);opacity:.85}
+.slgempty{text-align:center;color:var(--mute);font-size:13.5px;padding:18px 6px}
+.slghint{font-size:11.5px;color:var(--mute);text-align:center;padding:2px 0 7px}
+.slgf{padding:9px 16px 13px;border-top:1px solid var(--line);display:flex;justify-content:flex-end}
+.slgf .btn{padding:9px 26px;font-size:14px}
 </style>
 </head>
 <body>
 <header><div class="hin"><div>
   <h1>آبار مؤسسة أمة واحدة — كوندوا دودوما</h1>
   <p>VISIMA VYA TAASISI YA UMMAT WAHID WILAYA YA KONDOA - DODOMA</p>
-</div><nav class="hnav"><a class="btn" href="/waitlist"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>قائمة الانتظار</span></a><a class="btn" href="/inventory"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l9-6 9 6v10H3z"/><path d="M8 20v-6h8v6"/><path d="M8 17h8"/></svg><span>المخزن</span></a><a class="btn" href="/sync-config" title="عنوان الكمبيوتر للتطبيق"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg><span>إعدادات المزامنة</span></a><span class="hdiv"></span><button type="button" class="btn" id="bk" title="ينزّل ملف JSON فيه كل الداتا"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7 11l5 5 5-5"/><path d="M4 19h16"/></svg><span>نسخة احتياطية</span></button><button type="button" class="btn" id="rs" title="يرجّع الداتا من ملف JSON"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V8"/><path d="M7 12l5-5 5 5"/><path d="M4 4h16"/></svg><span>استرجاع نسخة احتياطية</span></button></nav><a class="hicon" href="/map" title="الخريطة" aria-label="الخريطة"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14"/><path d="M15 6v14"/></svg></a></div></header>
+</div><nav class="hnav"><a class="btn" href="/waitlist"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>قائمة الانتظار</span></a><a class="btn" href="/inventory"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l9-6 9 6v10H3z"/><path d="M8 20v-6h8v6"/><path d="M8 17h8"/></svg><span>المخزن</span></a><a class="btn" href="/sync-config" title="عنوان الكمبيوتر للتطبيق"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg><span>إعدادات المزامنة</span></a><span class="hdiv"></span><button type="button" class="btn" id="bk" title="يُنزِّل ملف JSON يحتوي على كل البيانات"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7 11l5 5 5-5"/><path d="M4 19h16"/></svg><span>نسخة احتياطية</span></button><button type="button" class="btn" id="rs" title="يستعيد البيانات من ملف JSON"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V8"/><path d="M7 12l5-5 5 5"/><path d="M4 4h16"/></svg><span>استرجاع نسخة احتياطية</span></button></nav><button type="button" class="hicon" id="slgbtn" title="سجل المزامنة" aria-label="سجل المزامنة"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11"/><path d="M9 12h11"/><path d="M9 18h11"/><path d="M4.5 6h.01"/><path d="M4.5 12h.01"/><path d="M4.5 18h.01"/></svg></button><a class="hicon" href="/map" title="الخريطة" aria-label="الخريطة"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14"/><path d="M15 6v14"/></svg></a></div></header>
 <main>
   <div id="stk"><div class="in">
   <div class="stats" id="stats"></div>
@@ -399,8 +435,90 @@ load().then(async()=>{
   try{const r=await fetch('/api/waitlist/'+encodeURIComponent(w)); if(!r.ok) return; const x=await r.json(); if(x.converted_at) return;
     openForm(null,{waitId:x.id,village:x.village,area:x.area,imam:x.imam,imam_phone:x.imam_phone,notes:x.notes})}catch(e){}
 });
+
+// ===== سجل المزامنة =====
+const SLG_DIR = {down: ['تم التنزيل من الكمبيوتر', 'down'], up: ['تم الرفع من التليفون', 'up']};
+function slgVal(v) {
+  const t = String(v ?? '').trim();
+  if (!t) return '<span class="old">—</span>';
+  // الأرقام والتواريخ والإحداثيات والروابط تظهر بالاتجاه الطبيعي جوه عزل LTR
+  return /[\u0600-\u06FF]/.test(t) ? esc(t) : '<span class="ltr">' + esc(t) + '</span>';
+}
+function slgTime(ts) {
+  const d = new Date(String(ts || '').replace(' ', 'T') + (String(ts || '').includes('Z') ? '' : 'Z'));
+  if (isNaN(d)) return esc(ts || '');
+  const p = n => String(n).padStart(2, '0');
+  return '<span class="ltr">' + p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear() +
+    ' — ' + p(d.getHours()) + ':' + p(d.getMinutes()) + '</span>';
+}
+function slgBatchHtml(b) {
+  const rows = (b.rows || []);
+  const ok = rows.filter(r => r.status === 'ok');
+  const bad = rows.filter(r => r.status !== 'ok');
+  let h = '';
+  ok.forEach(r => {
+    const dir = SLG_DIR[r.direction] || ['', ''];
+    h += '<div class="slgchg"><div class="slgch"><b>' + esc(r.title || '—') + '</b>' +
+      (dir[0] ? '<span class="slgdir ' + dir[1] + '">' + dir[0] + '</span>' : '') + '</div>' +
+      '<div class="slgln"><span class="k">الخانة:</span><span class="old">' + esc(r.field || '—') + '</span></div>' +
+      '<div class="slgln"><span class="k">من:</span>' + slgVal(r.old) + '</div>' +
+      '<div class="slgln"><span class="k">إلى:</span>' + slgVal(r.new) + '</div></div>';
+  });
+  if (bad.length) {
+    h += '<div class="slgsec"><span>ما تم رفضه</span><i></i></div>';
+    bad.forEach(r => {
+      h += '<div class="slgrej"><div class="t">' + esc(r.title || '—') + ' — ' + esc(r.field || '') + '</div>' +
+        '<div class="r">' + esc(r.reason || 'مرفوض') + '</div></div>';
+    });
+  }
+  return h;
+}
+function slgRender(data, opts) {
+  const all = !!(opts && opts.all);
+  const bs = (data && data.batches) || [];
+  if (!bs.length) {
+    $('#slgb').innerHTML = '<div class="slgempty">لا يوجد سجل مزامنة بعد.</div>';
+    $('#slgsub').textContent = '';
+    $('#slghint').hidden = true;
+    return;
+  }
+  const use = all ? bs : [bs[0]];
+  let h = '';
+  use.forEach(b => {
+    const rows = b.rows || [];
+    const nok = rows.filter(r => r.status === 'ok').length;
+    const nbad = rows.length - nok;
+    if (all) h += '<div class="slgbatch"><div class="slgbh"><b>' + slgTime(b.ts) + '</b><i></i></div>';
+    h += slgBatchHtml(b);
+    if (all) h += '</div>';
+    if (!all) {
+      $('#slgsub').innerHTML = slgTime(b.ts) + ' م · ' + nok + ' تغيير · ' + nbad + ' مرفوض';
+    }
+  });
+  $('#slgb').innerHTML = h;
+  if (all) $('#slgsub').textContent = 'آخر ' + bs.length + ' عملية مزامنة';
+  const box = $('#slgb');
+  $('#slghint').hidden = box.scrollHeight <= box.clientHeight + 4;
+}
+async function slgLoad(opts) {
+  try {
+    const r = await fetch('/api/sync/log?limit=200');
+    if (!r.ok) throw new Error('تعذّر قراءة سجل المزامنة.');
+    slgRender(await r.json(), opts);
+  } catch (e) {
+    $('#slgb').innerHTML = '<div class="slgempty">' + esc(e.message) + '</div>';
+  }
+}
+$('#slgbtn').onclick = () => { slgLoad({all: true}); $('#slgdlg').showModal(); };
+if (sessionStorage.getItem('slgAfter')) {
+  sessionStorage.removeItem('slgAfter');
+  slgLoad(); $('#slgdlg').showModal();
+}
+$('#slgx').onclick = () => $('#slgdlg').close();
+$('#slgok').onclick = () => $('#slgdlg').close();
+
 // ===== النسخة الاحتياطية: تنزيل واسترجاع =====
-$('#bk').onclick = () => { location.href = '/backup.json'; };
+$('#bk').onclick = () => { location.href = '/backup.json'; setTimeout(() => { slgLoad(); $('#slgdlg').showModal(); }, 600); };
 // تقرا أي صيغة نسخة احتياطية (الموقع أو التطبيق) وترجّع {wells,waitlist,inventory,purchases,issues}
 function bkData(j) {
   if (!j || typeof j !== 'object') return null;
@@ -426,10 +544,10 @@ $('#rfile').onchange = async () => {
   const f = $('#rfile').files[0];
   if (!f) return;
   let j = null;
-  try { j = JSON.parse(await f.text()); } catch (e) { alert('الملف مش JSON صالح.'); return; }
+  try { j = JSON.parse(await f.text()); } catch (e) { alert('الملف ليس بصيغة JSON صالحة.'); return; }
   // بنقبل نسخة الموقع ونسخة التطبيق (الجديدة والصيغة القديمة المسطّحة)
   const d = bkData(j);
-  if (!d) { alert('الملف مش نسخة احتياطية مفهومة — لا من الموقع ولا من التطبيق.'); return; }
+  if (!d) { alert('الملف ليس نسخة احتياطية معروفة — لا من الموقع ولا من التطبيق.'); return; }
   const n = a => Array.isArray(a) ? a.length : 0;
   $('#rbody').innerHTML =
     'الملف: <b>' + esc(f.name) + '</b><br>' +
@@ -437,23 +555,34 @@ $('#rfile').onchange = async () => {
     (j.source ? ' — من <b>' + esc(j.source === 'android' ? 'التطبيق' : 'الموقع') + '</b>' : '') + '<br>' +
     'فيه: <b>' + n(d.wells) + '</b> بئر، <b>' + n(d.waitlist) + '</b> سطر انتظار، <b>' + n(d.inventory) + '</b> صنف مخزن، <b>' +
     n(d.purchases) + '</b> عملية شراء، <b>' + n(d.issues) + '</b> عملية صرف.' +
-    '<div class="warn">هيتم استبدال كل الداتا الحالية باللي في الملف. الخطوة دي مش بترجع تلقائياً.</div>';
+    '<div class="warn">سيتم استبدال كل البيانات الحالية بالبيانات الموجودة في الملف. لا يمكن التراجع عن هذه الخطوة تلقائيًا.</div>';
   $('#rback').showModal();
   $('#rgo').onclick = async () => {
     $('#rback').close();
     try {
       const r = await fetch('/backup/restore', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(j)});
       const res = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(res.error || 'خطأ في الاسترجاع');
+      if (!r.ok) throw new Error(res.error || 'حدث خطأ في الاسترجاع');
       const c = res.counts || {};
+      window.__slgAfterRestore = true;
       alert('تم الاسترجاع: ' + (c.wells || 0) + ' بئر، ' + (c.waitlist || 0) + ' سطر انتظار، ' + (c.inventory || 0) + ' صنف مخزن، '
         + (c.purchases || 0) + ' عملية شراء، ' + (c.issues || 0) + ' عملية صرف.'
         + (res.before ? '\n\nنسخة الداتا القديمة محفوظة في: ' + res.before : ''));
+      sessionStorage.setItem('slgAfter', '1');
       location.reload();
     } catch (e) { alert(e.message); }
   };
   $('#rno').onclick = () => $('#rback').close();
 };
 </script>
+<dialog id="slgdlg"><div class="slgwrap">
+  <div class="slgh">
+    <button type="button" class="slgx" id="slgx" aria-label="إغلاق">✕</button>
+    <div class="slgt"><h3>سجل المزامنة</h3><div class="sub" id="slgsub"></div></div>
+  </div>
+  <div class="slgb" id="slgb"></div>
+  <div class="slghint" id="slghint" hidden>توجد سطور أخرى — اسحب داخل النافذة</div>
+  <div class="slgf"><button type="button" class="btn primary" id="slgok">حسنًا</button></div>
+</div></dialog>
 </body>
 </html>

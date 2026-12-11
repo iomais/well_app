@@ -130,6 +130,125 @@ object Sync {
 
     // ======================= تطبيق صفوف السيرفر =======================
 
+    private val FILL_TABLES = linkedMapOf(
+        "wells" to "wells", "waitlist" to "waitlist", "inventory" to "inv_items",
+        "purchases" to "inv_purchases", "issues" to "inv_issues"
+    )
+
+    /** تعبئة الخانات الفاضية بس من الكمبيوتر: مش بيستبدل ولا يمسح أي قيمة موجودة. */
+    fun fill(ctx: Context, json: String): String {
+        val d = JSONObject(json)
+        var filled = 0
+        open(ctx).use { db ->
+            db.beginTransaction()
+            try {
+                for ((coll, table) in FILL_TABLES) {
+                    val arr = d.optJSONArray(coll) ?: continue
+                    val cols = ArrayList<String>()
+                    db.rawQuery("PRAGMA table_info($table)", null).use { c ->
+                        while (c.moveToNext()) cols.add(c.getString(1))
+                    }
+                    for (i in 0 until arr.length()) {
+                        val row = arr.optJSONObject(i) ?: continue
+                        val n = row.optLong("n", 0)
+                        if (n <= 0) continue
+                        val keys = row.keys()
+                        while (keys.hasNext()) {
+                            val k = keys.next()
+                            if (k == "n" || !cols.contains(k)) continue
+                            val v = row.get(k)
+                            if (v == null || v == JSONObject.NULL) continue
+                            val text = v.toString().trim()
+                            if (text.isEmpty() || text.equals("null", true)) continue
+                            val cur = db.rawQuery("select $k from $table where id=?", arrayOf(n.toString()))
+                                .use { c -> if (c.moveToNext()) c.getString(0) else null }
+                            if (cur != null && cur.trim().isNotEmpty() && !cur.trim().equals("null", true)) continue
+                            db.execSQL("update $table set $k=? where id=?", arrayOf<Any?>(text, n))
+                            filled++
+                        }
+                    }
+                }
+                db.setTransactionSuccessful()
+            } catch (e: Exception) {
+                throw IllegalStateException("تعذّرت التعبئة: " + (e.message ?: ""))
+            } finally {
+                db.endTransaction()
+            }
+        }
+        return JSONObject().put("ok", true).put("filled", filled).toString()
+    }
+
+    /** كتابة صفوف في سجل المزامنة المحلي. */
+    fun logAdd(ctx: Context, json: String): String {
+        val arr = JSONArray(json)
+        var n = 0
+        open(ctx).use { db ->
+            db.beginTransaction()
+            try {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS sync_log (id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                        "ts TEXT NOT NULL, batch TEXT NOT NULL, device TEXT NOT NULL, coll TEXT, " +
+                        "title TEXT, field TEXT, old_value TEXT, new_value TEXT, direction TEXT, " +
+                        "status TEXT NOT NULL, reason TEXT)"
+                )
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    db.execSQL(
+                        "insert into sync_log (ts,batch,device,coll,title,field,old_value,new_value,direction,status,reason) " +
+                            "values (?,?,?,?,?,?,?,?,?,?,?)",
+                        arrayOf<Any?>(
+                            o.optString("ts"), o.optString("batch"), o.optString("device", "app"),
+                            o.optString("coll"), o.optString("title"), o.optString("field"),
+                            o.optString("old"), o.optString("new"), o.optString("direction"),
+                            o.optString("status", "ok"), o.optString("reason")
+                        )
+                    )
+                    n++
+                }
+                db.setTransactionSuccessful()
+            } catch (e: Exception) {
+                throw IllegalStateException("تعذّر تسجيل السجل: " + (e.message ?: ""))
+            } finally {
+                db.endTransaction()
+            }
+        }
+        return JSONObject().put("ok", true).put("rows", n).toString()
+    }
+
+    /** آخر دفعات السجل (الأحدث الأول) بشكل جاهز للنافذة. */
+    fun logTail(ctx: Context, limit: Int = 300): String {
+        val out = JSONArray()
+        open(ctx).use { db ->
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS sync_log (id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                    "ts TEXT NOT NULL, batch TEXT NOT NULL, device TEXT NOT NULL, coll TEXT, " +
+                    "title TEXT, field TEXT, old_value TEXT, new_value TEXT, direction TEXT, " +
+                    "status TEXT NOT NULL, reason TEXT)"
+            )
+            val batches = LinkedHashMap<String, JSONObject>()
+            db.rawQuery("select * from sync_log order by id desc limit ?", arrayOf(limit.toString())).use { c ->
+                while (c.moveToNext()) {
+                    val b = c.getString(2)
+                    val batch = batches.getOrPut(b) {
+                        JSONObject().put("batch", b).put("ts", c.getString(1)).put("rows", JSONArray())
+                    }
+                    val row = JSONObject()
+                        .put("title", c.getString(5) ?: "")
+                        .put("field", c.getString(6) ?: "")
+                        .put("old", c.getString(7) ?: "")
+                        .put("new", c.getString(8) ?: "")
+                        .put("direction", c.getString(9) ?: "")
+                        .put("status", c.getString(10) ?: "ok")
+                        .put("reason", c.getString(11) ?: "")
+                        .put("device", c.getString(3) ?: "app")
+                    batch.getJSONArray("rows").put(row)
+                }
+            }
+            for (b in batches.values) out.put(b)
+        }
+        return JSONObject().put("batches", out).toString()
+    }
+
     /** بيطبّق صفوف جاية من السيرفر محلياً. بيرجّع عدد الصفوف اللي اتغيّرت. */
     fun apply(ctx: Context, json: String): String {
         val d = JSONObject(json)

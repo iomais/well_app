@@ -22,7 +22,7 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 /* نداء الجسر (قراءة أو حفظ). بيرمي الخطأ لو رجع {error}. */
 function call(name, arg) {
   const b = bridge();
-  if (!b || typeof b[name] !== 'function') throw new Error('مش متاح هنا');
+  if (!b || typeof b[name] !== 'function') throw new Error('غير متاح هنا');
   const raw = arg === undefined ? b[name]() : b[name](arg);
   const j = JSON.parse(raw);
   if (j && j.error) throw new Error(j.error);
@@ -73,5 +73,5 @@ document.addEventListener('click', e => {
   const cl = e.target.closest('[data-close]');
   if (cl) { closeScreen(cl.dataset.close); return; }
   const soon = e.target.closest('[data-soon]');
-  if (soon) { toast(soon.dataset.soon + ' — في المرحلة الجاية'); }
+  if (soon) { toast(soon.dataset.soon + ' — في المرحلة القادمة'); }
 });

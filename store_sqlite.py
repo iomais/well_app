@@ -32,10 +32,125 @@ PREFIX = {WELLS: "well", WAIT: "wait", INV: "item", PUR: "purch", ISS: "issue"}
 
 # ===================== أدوات =====================
 
+LOG_SQL = """
+CREATE TABLE IF NOT EXISTS sync_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts TEXT NOT NULL,
+    batch TEXT NOT NULL,
+    device TEXT NOT NULL,
+    coll TEXT,
+    title TEXT,
+    field TEXT,
+    old_value TEXT,
+    new_value TEXT,
+    direction TEXT,
+    status TEXT NOT NULL,
+    reason TEXT
+)
+"""
+
+
 def _con():
     con = sqlite3.connect(DB_PATH, timeout=15)
     con.row_factory = sqlite3.Row
+    try:
+        con.execute(LOG_SQL)
+    except sqlite3.Error:
+        pass
     return con
+
+
+# ===================== سجل المزامنة =====================
+
+FIELD_LABELS = {
+    "imam": "اسم الإمام", "village": "اسم القرية", "area": "اسم الحي", "well_name": "اسم البئر",
+    "well_no": "رقم البئر", "imam_phone": "رقم هاتف الإمام", "location": "الموقع",
+    "cycle": "دورة المرور", "start_date": "تاريخ الحفر", "open_date": "تاريخ الافتتاح",
+    "depth": "العمق", "last_visit": "تاريخ آخر مرور", "deputy_phone": "رقم النائب",
+    "mayor_phone": "رقم العمدة", "notes": "ملاحظات",
+    "visit_date": "تاريخ الزيارة", "visited_by": "مَن قام بالزيارة",
+    "guide_phone": "رقم هاتف المرشد", "priority": "الأولوية",
+    "name_ar": "اسم الصنف", "name_en": "الاسم الإنجليزي", "unit": "الوحدة",
+    "qty_per_well": "الكمية للبئر", "price": "السعر", "stock": "الرصيد",
+    "date": "التاريخ", "kind": "النوع", "wells_count": "عدد الآبار", "supplier": "المورد",
+    "note": "ملاحظة", "total_cost": "التكلفة", "contractor": "المقاول",
+    "org_cost": "تكلفة المؤسسة", "well_id": "البئر", "converted_at": "تاريخ التحويل",
+}
+
+
+def row_title(coll, row):
+    """عنوان الصف في السجل: بئر 230 — زيد بن حارثة / صنف — أسمنت ..."""
+    r = row or {}
+    if coll == WELLS:
+        no = str(r.get("well_no") or "").strip()
+        nm = str(r.get("well_name") or "").strip()
+        if no and nm:
+            return "بئر %s — %s" % (no, nm)
+        if no:
+            return "بئر %s" % no
+        return nm or "بئر"
+    if coll == WAIT:
+        return "قائمة الانتظار — %s" % (str(r.get("village") or "").strip() or "قرية")
+    if coll == INV:
+        return "المخزن — %s" % (str(r.get("name_ar") or "").strip() or "صنف")
+    if coll == PUR:
+        return "عملية شراء — %s" % (str(r.get("date") or "").strip() or "")
+    if coll == ISS:
+        return "عملية صرف — %s" % (str(r.get("date") or "").strip() or "")
+    return "صف"
+
+
+def log_tail(limit=200):
+    """آخر صفوف السجل (الأحدث الأول) مع تجميعها في دفعات."""
+    con = _con()
+    try:
+        rows = [dict(r) for r in con.execute(
+            "select * from sync_log order by id desc limit ?", (int(limit),))]
+    finally:
+        con.close()
+    batches = []
+    index = {}
+    for r in rows:
+        b = r["batch"]
+        if b not in index:
+            index[b] = {"batch": b, "ts": r["ts"], "rows": []}
+            batches.append(index[b])
+        index[b]["rows"].append({
+            "title": r["title"] or "", "field": FIELD_LABELS.get(r["field"], r["field"] or ""),
+            "old": r["old_value"] or "", "new": r["new_value"] or "",
+            "direction": r["direction"] or "", "status": r["status"],
+            "reason": r["reason"] or "", "device": r["device"],
+        })
+    return {"batches": batches}
+
+
+def log_batch(batch):
+    con = _con()
+    try:
+        rows = [dict(r) for r in con.execute(
+            "select * from sync_log where batch=? order by id", (batch,))]
+    finally:
+        con.close()
+    out = []
+    for r in rows:
+        out.append({
+            "title": r["title"] or "", "field": FIELD_LABELS.get(r["field"], r["field"] or ""),
+            "old": r["old_value"] or "", "new": r["new_value"] or "",
+            "direction": r["direction"] or "", "status": r["status"],
+            "reason": r["reason"] or "", "device": r["device"],
+        })
+    return out
+
+
+def _log_insert(con, rows):
+    for r in rows:
+        con.execute(
+            "insert into sync_log (ts,batch,device,coll,title,field,old_value,new_value,direction,status,reason) "
+            "values (?,?,?,?,?,?,?,?,?,?,?)",
+            (r.get("ts") or "", r.get("batch") or "", r.get("device") or "site",
+             r.get("coll") or "", r.get("title") or "", r.get("field") or "",
+             r.get("old") or "", r.get("new") or "", r.get("direction") or "",
+             r.get("status") or "ok", r.get("reason") or ""))
 
 
 def db():
@@ -612,7 +727,7 @@ def _delete(con, coll, n):
     con.execute("delete from %s where id=?" % t, (n,))
 
 
-def sync_push(rows):
+def sync_push(rows, batch=None, app_log=None):
     """رفع تعديلات التطبيق. كله في معاملة واحدة (transaction) عشان مفيش نص شغل.
 
     حماية التعارض: كل صف ليه بصمة (hash) وقت آخر سحب. لو الصف اتغيّر على السيرفر
@@ -620,10 +735,23 @@ def sync_push(rows):
     الصف الحالي في "conflicts" بدل ما يكتب فوق تعديل الكمبيوتر.
     """
     changed, mapping, conflicts, touched, removed = 0, {}, {}, [], []
+    batch = str(batch or "").strip() or dt.datetime.now().strftime("b-%Y%m%d-%H%M%S")
+    ts = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
+    log_rows = []
     state = _load_state()
     con = _con()
     try:
         con.execute("BEGIN IMMEDIATE")
+        # سجلات التطبيق اللي جاية مع الرفع (الخانات اللي اتملت من الكمبيوتر على التليفون)
+        for r in (app_log or []):
+            if not isinstance(r, dict):
+                continue
+            log_rows.append({
+                "ts": ts, "batch": batch, "device": "app", "coll": r.get("coll") or "",
+                "title": r.get("title") or "", "field": r.get("field") or "",
+                "old": r.get("old") or "", "new": r.get("new") or "",
+                "direction": "down", "status": "ok", "reason": "",
+            })
         for coll, fields in SYNC_FIELDS.items():
             t = TABLE[coll]
             by_key = {}
@@ -642,6 +770,12 @@ def sync_push(rows):
                     prev = (state.get(coll) or {}).get(str(n))
                     if cur is not None and prev is not None and _row_hash(coll, cur) != prev:
                         conflicts.setdefault(coll, {})[str(n)] = cur
+                        log_rows.append({
+                            "ts": ts, "batch": batch, "device": "app", "coll": coll,
+                            "title": row_title(coll, cur), "field": "", "old": "", "new": "",
+                            "direction": "up", "status": "rejected",
+                            "reason": "تعارض — عُدِّل على الكمبيوتر بعد آخر مزامنة.",
+                        })
                         continue
                     _delete(con, coll, n)
                     removed.append((coll, n))
@@ -663,16 +797,42 @@ def sync_push(rows):
                         by_key[key] = fresh
                         mapping.setdefault(coll, {})[str(n)] = fresh
                         touched.append((coll, fresh))
+                        log_rows.append({
+                            "ts": ts, "batch": batch, "device": "app", "coll": coll,
+                            "title": row_title(coll, doc), "field": "إضافة صف جديد",
+                            "old": "", "new": "", "direction": "up", "status": "ok", "reason": "",
+                        })
                 else:
                     cur = _current_row(coll, n)
                     prev = (state.get(coll) or {}).get(str(n))
                     if cur is not None and prev is not None and _row_hash(coll, cur) != prev:
                         conflicts.setdefault(coll, {})[str(n)] = cur
+                        log_rows.append({
+                            "ts": ts, "batch": batch, "device": "app", "coll": coll,
+                            "title": row_title(coll, cur), "field": "", "old": "", "new": "",
+                            "direction": "up", "status": "rejected",
+                            "reason": "تعارض — عُدِّل على الكمبيوتر بعد آخر مزامنة.",
+                        })
                         continue
+                    # سجل الفروق خانة خانة قبل الكتابة
+                    if cur:
+                        for f in fields:
+                            if f not in doc:
+                                continue
+                            if _canon(cur.get(f)) == _canon(doc.get(f)):
+                                continue
+                            log_rows.append({
+                                "ts": ts, "batch": batch, "device": "app", "coll": coll,
+                                "title": row_title(coll, cur), "field": f,
+                                "old": "" if cur.get(f) is None else str(cur.get(f)),
+                                "new": "" if doc.get(f) is None else str(doc.get(f)),
+                                "direction": "up", "status": "ok", "reason": "",
+                            })
                     _upsert(con, coll, n, doc)
                     by_key.setdefault(_nkey(coll, row), n)
                     touched.append((coll, n))
                 changed += 1
+        _log_insert(con, log_rows)
         con.commit()
     except Exception:
         con.rollback()
@@ -689,4 +849,5 @@ def sync_push(rows):
         state.get(coll, {}).pop(str(n), None)
     _save_state(state)
 
-    return {"ok": True, "changed": changed, "map": mapping, "conflicts": conflicts}
+    return {"ok": True, "changed": changed, "map": mapping, "conflicts": conflicts,
+            "batch": batch, "log": log_batch(batch)}

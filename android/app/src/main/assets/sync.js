@@ -9,6 +9,11 @@ const SYNC_TOKEN = 'wells.sync.token';     // توكن المزامنة
 
 const COLLS = ['wells', 'inventory', 'purchases', 'issues', 'waitlist'];
 
+/* فاضي = null/undefined/نص فاضي/«null» (سطر مستقل عن ui.js) */
+const isBlank = v => v === null || v === undefined || String(v).trim() === '' || String(v).toLowerCase() === 'null';
+
+
+
 /* ====== واجهة إعدادات المزامنة ======
    CFG_HIDE_TOKEN: خانة «كود المزامنة» متشالة من الواجهة (الوضع المحلي مش محتاج كود).
    CFG_URL_ONLY_ON_FAILURE: خانة «عنوان السيرفر» متخفية، وبتظهر بس لو المزامنة فشلت
@@ -93,6 +98,86 @@ function checkBridge(res, what) {
 
 const anyChanges = ch => COLLS.some(c => (ch[c] || []).length > 0);
 
+/* ---------- سجل المزامنة ---------- */
+
+const FIELD_LABELS = {
+  imam: 'اسم الإمام', village: 'اسم القرية', area: 'اسم الحي', well_name: 'اسم البئر',
+  well_no: 'رقم البئر', imam_phone: 'رقم هاتف الإمام', location: 'الموقع', cycle: 'دورة المرور',
+  start_date: 'تاريخ الحفر', open_date: 'تاريخ الافتتاح', depth: 'العمق',
+  last_visit: 'تاريخ آخر مرور', deputy_phone: 'رقم النائب', mayor_phone: 'رقم العمدة',
+  notes: 'ملاحظات', visit_date: 'تاريخ الزيارة', visited_by: 'مَن قام بالزيارة',
+  guide_phone: 'رقم هاتف المرشد', priority: 'الأولوية', name_ar: 'اسم الصنف',
+  name_en: 'الاسم الإنجليزي', unit: 'الوحدة', qty_per_well: 'الكمية للبئر', price: 'السعر',
+  stock: 'الرصيد', date: 'التاريخ', kind: 'النوع', wells_count: 'عدد الآبار',
+  supplier: 'المورد', note: 'ملاحظة', total_cost: 'التكلفة', contractor: 'المقاول',
+  org_cost: 'تكلفة المؤسسة', well_id: 'البئر', converted_at: 'تاريخ التحويل'
+};
+
+const SYNC_FIELDS = {
+  wells: ['imam', 'village', 'area', 'well_name', 'well_no', 'imam_phone', 'location', 'cycle',
+          'start_date', 'open_date', 'depth', 'last_visit', 'deputy_phone', 'mayor_phone', 'notes'],
+  waitlist: ['village', 'area', 'visit_date', 'visited_by', 'imam', 'imam_phone', 'guide_name',
+             'guide_phone', 'priority', 'notes', 'well_id', 'converted_at'],
+  inventory: ['name_ar', 'name_en', 'unit', 'qty_per_well', 'price', 'stock'],
+  purchases: ['date', 'kind', 'wells_count', 'supplier', 'note', 'total_cost'],
+  issues: ['well_id', 'contractor', 'date', 'org_cost']
+};
+
+function rowTitle(coll, r) {
+  r = r || {};
+  if (coll === 'wells') {
+    const no = String(r.well_no || '').trim(), nm = String(r.well_name || '').trim();
+    if (no && nm) return 'بئر ' + no + ' — ' + nm;
+    if (no) return 'بئر ' + no;
+    return nm || 'بئر';
+  }
+  if (coll === 'waitlist') return 'قائمة الانتظار — ' + (String(r.village || '').trim() || 'قرية');
+  if (coll === 'inventory') return 'المخزن — ' + (String(r.name_ar || '').trim() || 'صنف');
+  if (coll === 'purchases') return 'عملية شراء — ' + String(r.date || '');
+  if (coll === 'issues') return 'عملية صرف — ' + String(r.date || '');
+  return 'صف';
+}
+
+/* الصفوف الجديدة اللي على الكمبيوتر ولسه مش موجودة على التليفون */
+function newRemoteRows(local, remote) {
+  const apply = {};
+  let count = 0;
+  for (const c of COLLS) {
+    const mine = new Set((local[c] || []).map(r => r.n));
+    const rows = (remote[c] || []).filter(r => r && r.n && !mine.has(r.n));
+    if (rows.length) { apply[c] = rows; count += rows.length; }
+  }
+  return {apply, count};
+}
+
+/* تعبئة الحقول الفارغة بس من الكمبيوتر — مفيش استبدال ولا مسح */
+function computeFills(local, remote, protect) {
+  const fills = {}, logs = [];
+  for (const c of COLLS) {
+    const mine = new Map((local[c] || []).map(r => [r.n, r]));
+    const prot = new Set((protect[c] || []).map(r => r.n));
+    for (const r of (remote[c] || [])) {
+      if (!r || !r.n) continue;
+      const L = mine.get(r.n);
+      if (!L || prot.has(r.n)) continue;
+      const row = {n: r.n};
+      let any = false;
+      for (const f of (SYNC_FIELDS[c] || [])) {
+        if (!(f in r)) continue;
+        if (isBlank(r[f]) || !isBlank(L[f])) continue;
+        row[f] = r[f];
+        any = true;
+        logs.push({
+          coll: c, title: rowTitle(c, L), field: FIELD_LABELS[f] || f,
+          old: '', new: String(r[f]), direction: 'down', status: 'ok', reason: ''
+        });
+      }
+      if (any) (fills[c] = fills[c] || []).push(row);
+    }
+  }
+  return {fills, logs};
+}
+
 /* دمج صفوف الموقع: صفوفنا اللي هنبعتها هي الأحدث فبتفضل، والباقي بينزل */
 function mergeRemote(local, remote, pushing) {
   const apply = {};
@@ -115,26 +200,26 @@ function mergeRemote(local, remote, pushing) {
 
 async function sitePull() {
   const cfg = syncCfg();
-  if (!cfg.url) throw new Error('عنوان الكمبيوتر لسه مش متظبط');
+  if (!cfg.url) throw new Error('عنوان الكمبيوتر لم يُضبط بعد');
   const r = await fetch(cfg.url + '/api/sync/pull', {
     headers: cfg.token ? {'Authorization': 'Bearer ' + cfg.token} : {}
   });
-  if (r.status === 401) throw new Error('الرفع مرفوض من السيرفر');
-  if (!r.ok) throw new Error('سيرفر الكمبيوتر رد بخطأ (' + r.status + ')');
+  if (r.status === 401) throw new Error('الرفع مرفوض من الخادم');
+  if (!r.ok) throw new Error('خادم الكمبيوتر رد بخطأ (' + r.status + ')');
   return await r.json();
 }
 
-async function sitePush(changes) {
+async function sitePush(changes, batch, log) {
   const cfg = syncCfg();
-  if (!cfg.url) throw new Error('عنوان الكمبيوتر لسه مش متظبط');
+  if (!cfg.url) throw new Error('عنوان الكمبيوتر لم يُضبط بعد');
   const r = await fetch(cfg.url + '/api/sync/push', {
     method: 'POST',
     headers: Object.assign({'Content-Type': 'application/json'},
       cfg.token ? {'Authorization': 'Bearer ' + cfg.token} : {}),
-    body: JSON.stringify({rows: changes})
+    body: JSON.stringify({rows: changes, batch: batch, log: log || []})
   });
-  if (r.status === 401) throw new Error('الرفع مرفوض من السيرفر');
-  if (!r.ok) throw new Error('سيرفر الكمبيوتر رد بخطأ (' + r.status + ')');
+  if (r.status === 401) throw new Error('الرفع مرفوض من الخادم');
+  if (!r.ok) throw new Error('خادم الكمبيوتر رد بخطأ (' + r.status + ')');
   return await r.json();
 }
 
@@ -145,38 +230,46 @@ let syncing = false;
 async function syncNow() {
   if (syncing) return;
   if (!bridge() || typeof bridge().syncSnapshot !== 'function') {
-    toast('المزامنة مش متاحة هنا');
+    toast('المزامنة غير متاحة هنا');
     return;
   }
   const cfgNow = syncCfg();
   if (!cfgNow.url) {
     openCfg();
-    toast('محتاج تحدد عنوان الكمبيوتر الأول');
+    toast('يجب تحديد عنوان الكمبيوتر أولًا');
     return;
   }
   syncing = true;
-  paintSync('syncing...');
+  paintSync('جارٍ المزامنة...');
   try {
+    const batch = 'b' + Date.now();
     const local = call('syncSnapshot');
     const shadow = shadowLoad();
 
     // 1) التغييرات المحلية الأول (مقارنة بآخر مزامنة) — قبل السحب
     const changes = localChanges(local, shadow);
 
-    // 2) نسحب، وما نغطيش الصفوف اللي اتعدّلت محلياً بنسخة السيرفر
+    // 2) نسحب
     const remote = await sitePull();
-    const {apply, count} = mergeRemote(local, remote, protectRows(changes));
-    if (count) {
-      checkBridge(call('syncApply', JSON.stringify(apply)), 'حفظ اللي نزل من الموقع');
+
+    // 2-أ) الآبار الجديدة اللي على الكمبيوتر ولسه مش على التليفون
+    const fresh = newRemoteRows(local, remote);
+    if (fresh.count) {
+      checkBridge(call('syncApply', JSON.stringify(fresh.apply)), 'حفظ ما نزل من الكمبيوتر');
     }
 
-    // 3) نرفع اللي اتغيّر محلياً فعلاً (الجديد بياخد رقم من الموقع)
-    let sent = {changed: 0, map: {}};
-    if (anyChanges(changes)) {
-      sent = await sitePush(changes);
-      if (sent && sent.map && Object.keys(sent.map).length) {
-        checkBridge(call('syncRemap', JSON.stringify(sent.map)), 'ترقيم الصفوف الجديدة');
-      }
+    // 2-ب) تعبئة الحقول الفارغة بس (مفيش استبدال ولا مسح لأي قيمة على التليفون)
+    const {fills, logs: fillLogs} = computeFills(local, remote, protectRows(changes));
+    const fillCount = Object.keys(fills).reduce((a, k) => a + fills[k].length, 0);
+    if (fillCount) {
+      checkBridge(call('syncFill', JSON.stringify(fills)), 'تعبئة الحقول الفارغة');
+    }
+
+    // 3) نرفع اللي اتغيّر محلياً (والسجل بيتبعت مع الرفع عشان يتحفظ عند الاتنين)
+    let sent = {changed: 0, map: {}, log: []};
+    sent = await sitePush(changes, batch, fillLogs);
+    if (sent && sent.map && Object.keys(sent.map).length) {
+      checkBridge(call('syncRemap', JSON.stringify(sent.map)), 'ترقيم الصفوف الجديدة');
     }
 
     // 3) نحفظ الشكل اللي بقى عليه الحال = مرجع المرة الجاية
@@ -191,8 +284,15 @@ async function syncNow() {
 
     paintSync();
     if (typeof loadWells === 'function') { await loadWells(); if (typeof render === 'function') render(); }
-    const up = (sent && sent.changed) || 0;
-    toast('تمت المزامنة' + (count ? ' — نزل ' + count : '') + (up ? ' — رفع ' + up : ''));
+
+    const entries = (sent && sent.log) || fillLogs || [];
+    if (entries.length) {
+      try { call('syncLog', JSON.stringify(entries.map(e => Object.assign({batch: batch, ts: batchTime()}, e)))); }
+      catch (err) { /* لو السجل مش متاح منكمل عادي */ }
+      showSyncLog({batch: batch, ts: batchTime(), rows: entries});
+    } else {
+      toast('تمت المزامنة — لا توجد تغييرات');
+    }
   } catch (e) {
     paintSync();
     if (CFG_URL_ONLY_ON_FAILURE) openCfg();
@@ -206,30 +306,30 @@ async function syncNow() {
 function friendlyError(e) {
   const msg = String((e && e.message) || e || '');
   if (/Failed to fetch|NetworkError|Load failed/i.test(msg)) {
-    return 'مش قادر أوصل للكمبيوتر — اتأكد إن السيرفر شغال، وإن التليفون على نفس الواي فاي، وإن العنوان في Settings صح';
+    return 'تعذّر الوصول إلى الكمبيوتر — تأكد أن الخادم يعمل، وأن الهاتف على شبكة الواي فاي نفسها، وأن العنوان في الإعدادات صحيح';
   }
-  return msg || 'حصل خطأ في المزامنة';
+  return msg || 'حدث خطأ في المزامنة';
 }
 
 
 /* ---------- Backup / Recovery ---------- */
 
 function doBackup() {
-  try { call('backup'); toast('اختار مكان حفظ النسخة'); }
+  try { call('backup'); toast('اختر مكان حفظ النسخة'); }
   catch (e) { toast(String(e.message || e)); }
 }
 
 function doRecovery() {
-  try { call('recovery'); toast('اختار ملف النسخة'); }
+  try { call('recovery'); toast('اختر ملف النسخة'); }
   catch (e) { toast(String(e.message || e)); }
 }
 
 /* ---------- الزرار ---------- */
 
 function fmtWhen(iso) {
-  if (!iso) return 'لسه ما اتعملتش';
+  if (!iso) return 'لم تتم بعد';
   const d = new Date(iso);
-  if (isNaN(d)) return 'لسه ما اتعملتش';
+  if (isNaN(d)) return 'لم تتم بعد';
   const p = x => String(x).padStart(2, '0');
   return p(d.getDate()) + '/' + p(d.getMonth() + 1) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
 }
@@ -241,8 +341,109 @@ function paintSync(msg) {
   if (!when) return;
   const cfg = syncCfg();
   if (msg) { when.textContent = msg; return; }
-  if (!cfg.url) { when.textContent = 'setup needed'; return; }
+  if (!cfg.url) { when.textContent = 'الإعداد مطلوب'; return; }
   when.textContent = fmtWhen(lastSyncAt());
+}
+
+/* ---------- نافذة نتيجة المزامنة ---------- */
+
+function batchTime() {
+  const d = new Date();
+  const p = x => String(x).padStart(2, '0');
+  return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear()
+    + ' — ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+
+/* سجل المزامنة كامل: كل الدفعات المحفوظة على التليفون */
+function openSyncLog() {
+  const box = document.getElementById('slg');
+  if (!box) return;
+  let data = null;
+  try { data = call('syncLogTail'); } catch (e) { data = null; }
+  const ttl = document.getElementById('slgtitle');
+  if (ttl) ttl.textContent = 'سجل المزامنة';
+  const hint0 = document.getElementById('slghint');
+  const bs = (data && data.batches) || [];
+  const sub = document.getElementById('slgsub');
+  const body = document.getElementById('slgb');
+  if (!bs.length) {
+    if (hint0) hint0.hidden = true;
+    if (sub) sub.textContent = '';
+    if (body) body.innerHTML = '<div class="muted" style="padding:14px">لا يوجد سجل مزامنة بعد.</div>';
+    box.hidden = false;
+    document.body.classList.add('modal');
+    return;
+  }
+  let html = '';
+  let nOk = 0, nRej = 0;
+  bs.forEach(b => {
+    const rows = b.rows || [];
+    const ok = rows.filter(r => r.status === 'ok');
+    const rej = rows.filter(r => r.status !== 'ok');
+    nOk += ok.length; nRej += rej.length;
+    html += '<div class="slgbatch"><div class="slgbh"><b>' + esc(b.ts || '') + '</b><i></i></div>';
+    ok.forEach(r => {
+      const down = r.direction !== 'up';
+      html += '<div class="slgchg">'
+        + '<div class="slgch"><b>' + esc(r.title || '') + (r.field ? ' · ' + esc(r.field) : '') + '</b>'
+        + '<span class="slgdir ' + (down ? 'down' : 'up') + '">'
+        + (down ? 'تم التنزيل من الكمبيوتر' : 'تم الرفع من التليفون') + '</span></div>'
+        + '<div class="slgln"><span class="k">من:</span><span class="old">' + (isBlank(r.old) ? 'فارغ' : esc(r.old)) + '</span></div>'
+        + '<div class="slgln"><span class="k">إلى:</span>' + ltrSpan(isBlank(r.new) ? 'فارغ' : r.new) + '</div>'
+        + '</div>';
+    });
+    if (rej.length) {
+      html += '<div class="slgsec"><span>ما تم رفضه</span><i></i></div>';
+      rej.forEach(r => {
+        html += '<div class="slgrej"><div class="t">' + esc(r.title || '') + '</div>'
+          + '<div class="r">' + esc(r.reason || 'مرفوض') + '</div></div>';
+      });
+    }
+    html += '</div>';
+  });
+  if (sub) sub.textContent = bs.length + ' عملية مزامنة · ' + nOk + ' تغيير · ' + nRej + ' مرفوض';
+  if (body) body.innerHTML = html;
+  if (hint0) hint0.hidden = !(body && body.scrollHeight > body.clientHeight + 4);
+  box.hidden = false;
+  document.body.classList.add('modal');
+}
+
+function ltrSpan(v) {
+  return '<span class="slgv" dir="ltr">' + esc(v) + '</span>';
+}
+
+function showSyncLog(batch) {
+  const box = document.getElementById('slg');
+  if (!box) return;
+  const rows = (batch && batch.rows) || [];
+  const okRows = rows.filter(r => r.status === 'ok');
+  const rejRows = rows.filter(r => r.status !== 'ok');
+  const ttl2 = document.getElementById('slgtitle');
+  if (ttl2) ttl2.textContent = 'اكتملت المزامنة';
+  document.getElementById('slgsub').textContent =
+    (batch && batch.ts ? batch.ts + ' · ' : '') + okRows.length + ' تغييرات · ' + rejRows.length + ' مرفوضة';
+
+  let html = '';
+  okRows.forEach(r => {
+    const down = r.direction !== 'up';
+    html += '<div class="slgchg">'
+      + '<div class="slgch"><b>' + esc(r.title || '') + (r.field ? ' · ' + esc(r.field) : '') + '</b>'
+      + '<span class="slgdir ' + (down ? 'down' : 'up') + '">'
+      + (down ? 'تم التنزيل من الكمبيوتر' : 'تم الرفع من التليفون') + '</span></div>'
+      + '<div class="slgln"><span class="k">من:</span><span class="old">' + (isBlank(r.old) ? 'فارغ' : esc(r.old)) + '</span></div>'
+      + '<div class="slgln"><span class="k">إلى:</span>' + ltrSpan(isBlank(r.new) ? 'فارغ' : r.new) + '</div>'
+      + '</div>';
+  });
+  if (rejRows.length) {
+    html += '<div class="slgsec"><span>ما تم رفضه</span><i></i></div>';
+    rejRows.forEach(r => {
+      html += '<div class="slgrej"><div class="t">' + esc(r.title || '') + '</div>'
+        + '<div class="r">' + esc(r.reason || 'مرفوض') + '</div></div>';
+    });
+  }
+  document.getElementById('slgb').innerHTML = html || '<div class="muted" style="padding:14px">لا توجد تغييرات.</div>';
+  box.hidden = false;
+  document.body.classList.add('modal');
 }
 
 /* ---------- إعدادات المزامنة ---------- */
@@ -272,7 +473,7 @@ function saveCfg() {
   if (!url) { toast('اكتب عنوان الكمبيوتر'); return; }
   localStorage.setItem(SYNC_URL, url);
   if (!CFG_HIDE_TOKEN) {
-    if (!token) { toast('الصق كود المزامنة'); return; }
+    if (!token) { toast('الصق رمز المزامنة'); return; }
     localStorage.setItem(SYNC_TOKEN, token);
   }
   closeCfg();
@@ -288,6 +489,8 @@ document.addEventListener('DOMContentLoaded', () => {
     c.addEventListener('click', openCfg);
     if (CFG_URL_ONLY_ON_FAILURE) c.style.display = 'none';
   }
+  const lg = document.getElementById('nav-log');
+  if (lg) lg.addEventListener('click', openSyncLog);
   const bk = document.getElementById('nav-backup');
   if (bk) bk.addEventListener('click', doBackup);
   const rc = document.getElementById('nav-recovery');
@@ -298,5 +501,17 @@ document.addEventListener('DOMContentLoaded', () => {
   if (cl) cl.addEventListener('click', closeCfg);
   const md = document.getElementById('cfgmodal');
   if (md) md.addEventListener('click', e => { if (e.target === md) closeCfg(); });
+
+  const slg = document.getElementById('slg');
+  const closeLog = () => {
+    if (!slg) return;
+    slg.hidden = true;
+    document.body.classList.remove('modal');
+  };
+  const okBtn = document.getElementById('slgok');
+  if (okBtn) okBtn.addEventListener('click', closeLog);
+  const xBtn = document.getElementById('slgx');
+  if (xBtn) xBtn.addEventListener('click', closeLog);
+  if (slg) slg.addEventListener('click', e => { if (e.target === slg) closeLog(); });
   paintSync();
 });

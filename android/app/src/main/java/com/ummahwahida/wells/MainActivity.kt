@@ -115,6 +115,15 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun syncRemap(json: String): String = safe { Sync.remap(this@MainActivity, json) }
 
+        @JavascriptInterface
+        fun syncFill(json: String): String = safe { Sync.fill(this@MainActivity, json) }
+
+        @JavascriptInterface
+        fun syncLog(json: String): String = safe { Sync.logAdd(this@MainActivity, json) }
+
+        @JavascriptInterface
+        fun syncLogTail(): String = safe { Sync.logTail(this@MainActivity) }
+
         // ---------- قائمة الانتظار ----------
         @JavascriptInterface
         fun waitlist(): String = safe { WellsDb.waitJson(this@MainActivity) }

@@ -389,8 +389,12 @@ def sync_push_route():
     rows = body.get("rows") or {}
     if not isinstance(rows, dict):
         return jsonify(error="شكل البيانات غير صحيح."), 400
+    batch = body.get("batch")
+    app_log = body.get("log") or []
+    if not isinstance(app_log, list):
+        app_log = []
     try:
-        return jsonify(store.sync_push(rows))
+        return jsonify(store.sync_push(rows, batch=batch, app_log=app_log))
     except Exception as e:  # noqa: BLE001
         return jsonify(error="تعذّر الحفظ: " + str(e)), 500
 
@@ -486,6 +490,18 @@ def _save_safety_copy():
         return "data/backups/" + name
     except Exception:  # noqa: BLE001
         return ""
+
+
+@app.get("/api/sync/log")
+def sync_log_route():
+    """سجل المزامنة: آخر الدفعات مع كل تغيير (خانة، من، إلى، الاتجاه، الحالة)."""
+    if not _sync_allowed():
+        return jsonify(error="غير مصرح."), 401
+    try:
+        limit = int(request.args.get("limit") or 200)
+    except (TypeError, ValueError):
+        limit = 200
+    return jsonify(store.log_tail(max(10, min(limit, 1000))))
 
 
 @app.get("/backup.json")

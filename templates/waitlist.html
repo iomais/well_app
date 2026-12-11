@@ -61,7 +61,7 @@ td.n{max-width:220px}
 <header>
   <div>
     <h1>قائمة الانتظار - قرى تحتاج مياه</h1>
-    <p>قرى اتزارت وتستاهل بئر ولسه ما اتفقناش معاها</p>
+    <p>قرى تمت زيارتها وتستحق بئرًا ولم يتم الاتفاق معها بعد</p>
   </div>
   <a href="/">← قائمة الآبار</a>
 </header>
@@ -73,7 +73,7 @@ td.n{max-width:220px}
       <label>اسم القرية *<input name="village" required></label>
       <label>اسم الحي<input name="area"></label>
       <label>تاريخ الزيارة<input name="visit_date" type="date"></label>
-      <label>مين زارها<input name="visited_by"></label>
+      <label>مَن قام بالزيارة<input name="visited_by"></label>
       <label>اسم المرشد<input name="guide_name"></label>
       <label>رقم هاتف المرشد<input name="guide_phone" dir="ltr" style="text-align:right"></label>
       <label>الأولوية (1 إلى 10)<input name="priority" type="number" min="1" max="10" step="1"></label>
@@ -82,9 +82,9 @@ td.n{max-width:220px}
     <div style="margin-top:12px"><button class="primary" type="submit">إضافة للقائمة</button></div>
   </form>
   <div class="tw"><table>
-    <thead><tr><th class="c">الأولوية</th><th>اسم القرية</th><th>اسم الحي</th><th>تاريخ الزيارة</th><th>مين زارها</th><th>اسم المرشد</th><th>هاتف المرشد</th><th>ملاحظات</th><th class="c"></th></tr></thead>
+    <thead><tr><th class="c">الأولوية</th><th>اسم القرية</th><th>اسم الحي</th><th>تاريخ الزيارة</th><th>مَن قام بالزيارة</th><th>اسم المرشد</th><th>هاتف المرشد</th><th>ملاحظات</th><th class="c"></th></tr></thead>
     <tbody id="body"></tbody>
-  </table><div id="none" class="empty" hidden>القائمة فاضية.</div></div>
+  </table><div id="none" class="empty" hidden>القائمة فارغة.</div></div>
 </main>
 <script>
 const $=s=>document.querySelector(s);

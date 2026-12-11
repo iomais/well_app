@@ -47,7 +47,7 @@ function popupHtml(r) {
     ${line('القرية', r.village)}
     ${line('الحي', r.area)}
     ${line('الإمام', r.imam)}
-    ${line('تليفون الإمام', r.imam_phone)}
+    ${line('هاتف الإمام', r.imam_phone)}
     ${line('العمق', r.depth)}
     ${line('آخر مرور', blank(r.last_visit) ? '' : fmtDate(r.last_visit))}
     ${gmap}
@@ -68,11 +68,11 @@ function openMap() {
 
   const note = box.querySelector('#map-note');
   note.innerHTML = `<b>${pts.length}</b> بئر على الخريطة`
-    + (missing > 0 ? ` — و<b>${missing}</b> بئر من غير إحداثيات` : '');
+    + (missing > 0 ? ` — و<b>${missing}</b> بئر بدون إحداثيات` : '');
 
   if (!pts.length) {
     box.querySelector('#mapcanvas').innerHTML =
-      '<div class="mapempty">مفيش ولا بئر عنده إحداثيات في الداتا.</div>';
+      '<div class="mapempty">لا يوجد أي بئر له إحداثيات في البيانات.</div>';
     return;
   }
 
@@ -83,8 +83,8 @@ function openMap() {
     layer.on('tileerror', () => {
       failed += 1;
       if (failed === 3) {
-        note.innerHTML += ' <span class="mapoff">الخريطة محتاجة نت لتحميل الصورة — '
-          + 'الدبابيس موجودة بس الخلفية مش هتظهر.</span>';
+        note.innerHTML += ' <span class="mapoff">الخريطة تحتاج إنترنت لتحميل الصورة — '
+          + 'الدبابيس ظاهرة، لكن خلفية الخريطة لن تظهر.</span>';
       }
     });
     mapObj.offlineLayer = layer;
@@ -139,12 +139,12 @@ function meNote(msg) {
 function failMe(code) {
   try { if (code === 'permission' || code === 'denied') localStorage.removeItem('wells.loc.ok'); } catch (e) {}
   const map = {
-    permission: 'مرفوض إذن الموقع — لازم تسمح للتطبيق بالوصول للموقع من إعدادات التليفون.',
-    gps_off: 'خدمة الموقع (GPS) مقفولة على التليفون — افتحها من إعدادات التليفون.',
-    noprovider: 'التليفون مش بيدي قراءة موقع دلوقتي.',
-    timeout: 'مكانش فيه قراءة موقع — جرّب تاني في مكان مكشوف.'
+    permission: 'تم رفض إذن الموقع — يجب السماح للتطبيق بالوصول إلى الموقع من إعدادات الهاتف.',
+    gps_off: 'خدمة الموقع (GPS) مغلقة على الهاتف — افتحها من إعدادات الهاتف.',
+    noprovider: 'الهاتف لا يعطي قراءة موقع الآن.',
+    timeout: 'لم تصل قراءة للموقع — حاول مرة أخرى في مكان مكشوف.'
   };
-  meNote(map[code] || 'مش قادر أجيب مكانك دلوقتي.');
+  meNote(map[code] || 'تعذّر تحديد موقعك الآن.');
 }
 
 function showMe(lat, lng, acc, age) {
@@ -164,16 +164,16 @@ function showMe(lat, lng, acc, age) {
   mapObj.setView([lat, lng], Math.max(mapObj.getZoom(), 15));
   const d = (acc && acc > 0) ? ' — دقة حوالي ±' + Math.round(acc) + ' متر' : '';
   const t = (age && age > 60) ? ' (آخر قراءة قبل ' + Math.round(age / 60) + ' دقيقة)' : '';
-  meNote('مكانك متعلّم بالأزرق' + d + t);
+  meNote('موقعك مُعلَّم بالأزرق' + d + t);
 }
 
 function locateMe() {
   locQuiet = false;
-  meNote('بجيب مكانك...');
+  meNote('جارٍ تحديد موقعك...');
   const b = bridge();
   if (b && typeof b.askLocation === 'function') {
     try { call('askLocation'); } catch (e) { failMe('noprovider'); }
-    setTimeout(() => { if (meNote.textContent && document.getElementById('map-note').innerHTML === 'بجيب مكانك...') failMe('timeout'); }, 15000);
+    setTimeout(() => { if (meNote.textContent && document.getElementById('map-note').innerHTML === 'جارٍ تحديد موقعك...') failMe('timeout'); }, 15000);
     return;
   }
   // بديل للمتصفح (لو اتفتحت الصفحة على الكمبيوتر)

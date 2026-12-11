@@ -24,10 +24,10 @@
   <nav class="hnav">
     <button type="button" class="btn" id="nav-wl"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>قائمة الانتظار</span></button>
     <button type="button" class="btn" id="nav-inv"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l9-6 9 6v10H3z"/><path d="M8 20v-6h8v6"/><path d="M8 17h8"/></svg><span>المخزن</span></button>
-    <button type="button" class="btn" id="nav-map" title="الخريطة"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14"/><path d="M15 6v14"/></svg><span>الخريطة</span></button>
-    <button type="button" class="btn" id="nav-sync" title="مزامنة"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 1-15.3 6.4"/><path d="M3 12a9 9 0 0 1 15.3-6.4"/><path d="M18 2.6v4h-4"/><path d="M6 21.4v-4h4"/></svg><span class="syncwrap"><span>Sync</span><small id="sync-when">لسه ما اتعملتش</small></span></button>
-    <button type="button" class="btn" id="nav-backup" title="Backup"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11"/><path d="M7 10l5 5 5-5"/><path d="M4 20h16"/></svg><span>Backup</span></button>
-    <button type="button" class="btn" id="nav-recovery" title="Recovery"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V9"/><path d="M7 13l5-5 5 5"/><path d="M4 4h16"/></svg><span>Recovery</span></button>
+    <div class="hgrp"><button type="button" class="btn" id="nav-map" title="الخريطة"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14"/><path d="M15 6v14"/></svg><span>الخريطة</span></button><button type="button" class="btn icononly" id="nav-log" title="سجل المزامنة" aria-label="سجل المزامنة"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11"/><path d="M9 12h11"/><path d="M9 18h11"/><path d="M4.5 6h.01"/><path d="M4.5 12h.01"/><path d="M4.5 18h.01"/></svg></button></div>
+    <button type="button" class="btn" id="nav-sync" title="مزامنة"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 1-15.3 6.4"/><path d="M3 12a9 9 0 0 1 15.3-6.4"/><path d="M18 2.6v4h-4"/><path d="M6 21.4v-4h4"/></svg><span class="syncwrap"><span>مزامنة</span><small id="sync-when">لم تتم بعد</small></span></button>
+    <button type="button" class="btn" id="nav-backup" title="نسخ احتياطي"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11"/><path d="M7 10l5 5 5-5"/><path d="M4 20h16"/></svg><span>نسخ احتياطي</span></button>
+    <button type="button" class="btn" id="nav-recovery" title="استرجاع"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V9"/><path d="M7 13l5-5 5 5"/><path d="M4 4h16"/></svg><span>استرجاع</span></button>
   </nav>
 
   <div class="bar">
@@ -87,7 +87,7 @@
 
     <section class="panel" id="i2">
       <div class="box">
-        <h3>إضافة مشتريات للمخزن</h3>
+        <h3>إضافة مشتريات إلى المخزن</h3>
         <div class="seg" id="pseg">
           <button type="button" class="segbtn on" data-m="full">أطقم كاملة</button>
           <button type="button" class="segbtn" data-m="partial">أصناف ناقصة</button>
@@ -133,14 +133,14 @@
 <!-- قائمة الانتظار -->
 <section id="wl" class="screen" hidden>
   <div class="shead">
-    <div class="stitle"><h2>قائمة الانتظار</h2><div class="fsub">قرى اتزارت ولسه ما اتفقناش</div></div>
+    <div class="stitle"><h2>قائمة الانتظار</h2><div class="fsub">قرى تمت زيارتها ولم يتم الاتفاق بعد</div></div>
     <button type="button" class="x" data-close="wl">إغلاق</button>
   </div>
   <div class="sbody">
     <div class="bar"><button type="button" class="btn primary wide" id="wladd">+ إضافة قرية للانتظار</button></div>
     <div class="h3row">الترتيب بالأولوية</div>
     <div id="wllist" class="ilist"></div>
-    <div id="wlnone" class="empty" hidden>القائمة فاضية.</div>
+    <div id="wlnone" class="empty" hidden>القائمة فارغة.</div>
   </div>
 </section>
 
@@ -175,7 +175,7 @@
 <div class="cfgmodal" id="cfgmodal" hidden>
   <div class="cfgbox" role="dialog" aria-modal="true" aria-labelledby="cfg-title">
     <h3 id="cfg-title">إعدادات المزامنة</h3>
-    <p class="cfghint">عنوان الكمبيوتر اللي شغال عليه الموقع (زي http://192.168.1.7:8000).</p>
+    <p class="cfghint">عنوان الكمبيوتر الذي يعمل عليه الموقع (مثل http://192.168.1.7:8000).</p>
     <label id="cfg-url-row">عنوان الكمبيوتر
       <input id="cfg-url" type="url" dir="ltr" autocomplete="off" placeholder="http://192.168.1.7:8000">
     </label>
@@ -183,6 +183,18 @@
       <button type="button" class="btn primary" id="cfg-save">حفظ</button>
       <button type="button" class="btn" id="cfg-close">إغلاق</button>
     </div>
+  </div>
+</div>
+
+<div class="slg" id="slg" hidden>
+  <div class="slgbox" role="dialog" aria-modal="true" aria-labelledby="slgtitle">
+    <div class="slgh">
+      <button type="button" class="slgx" id="slgx" aria-label="إغلاق">✕</button>
+      <div class="slgt"><h3 id="slgtitle">اكتملت المزامنة</h3><div class="sub" id="slgsub"></div></div>
+    </div>
+    <div class="slgb" id="slgb"></div>
+    <div class="slghint">توجد سطور أخرى — اسحب داخل النافذة</div>
+    <div class="slgf"><button type="button" class="btn primary" id="slgok">حسنًا</button></div>
   </div>
 </div>
 

@@ -161,7 +161,7 @@ function collect() {
 async function saveForm() {
   const data = collect();
   if (!bridge() || typeof bridge().save !== 'function') {
-    toast('الحفظ مش متاح هنا');
+    toast('الحفظ غير متاح هنا');
     return;
   }
   $('#fsave').disabled = true;
@@ -182,12 +182,12 @@ async function saveForm() {
       try {
         call('waitConvert', JSON.stringify({id: pendingWait, well_id: saved.id}));
         if (typeof refreshWaitlist === 'function') refreshWaitlist();
-        toast('اتحفظ ✓ واتحول من قائمة الانتظار');
+        toast('تم الحفظ ✓ وتحويله من قائمة الانتظار');
       } catch (e) {
-        toast('اتحفظ ✓ بس قائمة الانتظار ما اتحدثتش');
+        toast('تم الحفظ ✓ لكن لم يتم تحديث قائمة الانتظار');
       }
     } else {
-      toast('اتحفظ ✓');
+      toast('تم الحفظ ✓');
     }
     const el = document.querySelector(`[data-edit="${saved.id}"]`);
     const c = el ? el.closest('.card') : null;
@@ -197,7 +197,7 @@ async function saveForm() {
       setTimeout(() => c.classList.remove('flash'), 1400);
     }
   } catch (e) {
-    toast('حصل خطأ في الحفظ');
+    toast('حدث خطأ في الحفظ');
   } finally {
     $('#fsave').disabled = false;
   }

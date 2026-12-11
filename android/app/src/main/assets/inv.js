@@ -57,7 +57,7 @@ function editPrice(id) {
       if (v === null) { toast('أدخل رقماً صحيحاً للسعر.'); return; }
       try {
         call('invPrice', JSON.stringify({id: it.id, price: v}));
-        toast('اتحفظ السعر ✓');
+        toast('تم حفظ السعر ✓');
         loadInv();
       } catch (e) { toast(e.message); }
     });
@@ -132,7 +132,7 @@ function doPurchase() {
   }
   try {
     call('invPurchase', JSON.stringify(body));
-    toast(pmMode === 'partial' ? 'اتضافت الأصناف للمخزن ✓' : 'اتضافت خامات الأطقم للمخزن ✓');
+    toast(pmMode === 'partial' ? 'تمت إضافة الأصناف إلى المخزن ✓' : 'تمت إضافة خامات الأطقم إلى المخزن ✓');
     $('#psup').value = '';
     $('#pnote').value = '';
     loadInv();
@@ -203,12 +203,12 @@ function doIssue() {
   const cost = lines.filter(l => l.source === SRC_STORE)
     .reduce((a, l) => a + l.qty * (INV.items.find(x => x.id === l.id) || {price: 0}).price, 0);
   ask('تأكيد الصرف',
-    `<p>هيتم تسجيل صرف خامات للبئر (${esc(wlLabel(w))}) وخصم الأصناف اللي من المخزن بس.\nالتكلفة على المؤسسة: ${fmt(cost)} TZS</p>`,
+    `<p>هيتم تسجيل صرف خامات للبئر (${esc(wlLabel(w))}) وخصم الأصناف التي من المخزن فقط.\nالتكلفة على المؤسسة: ${fmt(cost)} TZS</p>`,
     'نعم، اصرف',
     () => {
       try {
         call('invIssue', JSON.stringify({well_id: w.id, contractor: $('#contr').value, lines}));
-        toast('اتسجل الصرف ✓');
+        toast('تم تسجيل الصرف ✓');
         $('#contr').value = '';
         selIssue = 9999;
         loadInv();
