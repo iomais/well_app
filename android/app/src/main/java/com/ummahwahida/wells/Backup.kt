@@ -230,7 +230,11 @@ object Backup {
         if (use.isEmpty()) return false
         val sql = "INSERT OR REPLACE INTO $table (${use.joinToString(",")}) VALUES (" +
             use.joinToString(",") { "?" } + ")"
-        val args = use.map { k -> if (row.isNull(k)) null else row.get(k) }.toTypedArray()
+        // النص "null" في أي نسخة قديمة بيتحول لفاضي (NULL) وقت الاسترجاع
+        val args = use.map { k ->
+            if (row.isNull(k)) null
+            else row.get(k).let { v -> if (v is String && v.trim().equals("null", true)) null else v }
+        }.toTypedArray()
         d.execSQL(sql, args)
         return true
     }

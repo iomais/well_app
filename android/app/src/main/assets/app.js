@@ -41,8 +41,8 @@ async function loadWells() {
 /* ---------- الكروت ---------- */
 
 function dms(s) { // 4°53'28.1"S 35°52'07.2"E  أو  -4.891124, 35.86866  -> {lat,lng}
-  const t = String(s == null ? '' : s).trim();
-  if (!t) return null;
+  let t = String(s == null ? '' : s).trim();
+  if (!t || t.toLowerCase() === 'null') return null;
   const m = [...t.matchAll(/(\d+(?:\.\d+)?)°\s*(?:(\d+(?:\.\d+)?)'\s*)?(?:(\d+(?:\.\d+)?)"\s*)?([NSEW])/gi)];
   if (m.length >= 2) {
     const c = x => { const v = (+x[1]) + (+(x[2] || 0)) / 60 + (+(x[3] || 0)) / 3600; return 'SW'.includes(x[4].toUpperCase()) ? -v : v; };

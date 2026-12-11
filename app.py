@@ -70,6 +70,13 @@ def clean(v, kind):
     return str(v).strip()
 
 
+def _clean_val(v):
+    """أي نص "null" قديم بيطلع فاضي في التصدير والطباعة."""
+    if isinstance(v, str) and v.strip().lower() == "null":
+        return ""
+    return v
+
+
 def seed_if_empty():
     """أول تشغيل على قاعدة فاضية: نقرا الآبار من ملف الإكسل (زي الأول)."""
     if store.counts()["wells"] or not os.path.exists(SEED):
@@ -199,7 +206,7 @@ def export():
     lbl = {c: l for c, l, _ in FIELDS}
     ws.append(["م"] + [lbl[c] for c in exp])
     for i, r in enumerate(store.wells(), 1):
-        ws.append([i] + [r.get(c) for c in exp])
+        ws.append([i] + [_clean_val(r.get(c)) for c in exp])
     for c in ws[1]:
         c.font = openpyxl.styles.Font(bold=True)
     for col in ws.columns:

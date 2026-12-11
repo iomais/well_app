@@ -47,8 +47,8 @@ const blank = v => v === null || v === undefined
 
 /* 4°53'28.1"S 35°52'07.2"E  أو  -4.891124, 35.86866  ->  {lat,lng} */
 function dms(s) {
-  const t = String(s == null ? '' : s).trim();
-  if (!t) return null;
+  let t = String(s == null ? '' : s).trim();
+  if (!t || t.toLowerCase() === 'null') return null;
   const m = [...t.matchAll(/(\d+(?:\.\d+)?)°\s*(?:(\d+(?:\.\d+)?)'\s*)?(?:(\d+(?:\.\d+)?)"\s*)?([NSEW])/gi)];
   if (m.length >= 2) {
     const c = x => {

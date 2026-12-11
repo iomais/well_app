@@ -22,6 +22,47 @@ DB_PATH = os.environ.get("WELLS_DB") or os.path.join(BASE, "data", "wells.db")
 SEED_DB = os.path.join(BASE, "data", "wells-seed.db")
 
 
+
+
+def clean_null_text():
+    """مرة واحدة: أي نص "null" قديم بيتحول لقيمة فاضية، بعد نسخة أمان من الداتا."""
+    if not os.path.exists(DB_PATH):
+        return 0
+    con = sqlite3.connect(DB_PATH)
+    try:
+        tables = [r[0] for r in con.execute(
+            "select name from sqlite_master where type='table' and name not like 'sqlite_%'")]
+        targets = []
+        for t in tables:
+            for r in con.execute("PRAGMA table_info(%s)" % t):
+                col, typ = r[1], (r[2] or "").upper()
+                if "TEXT" in typ or not typ:
+                    targets.append((t, col))
+        found = 0
+        for t, col in targets:
+            found += con.execute(
+                "select count(*) from %s where lower(trim(%s)) in ('null','') and %s is not null" % (t, col, col)).fetchone()[0]
+        if not found:
+            return 0
+        bak = DB_PATH + ".bak-nullclean-" + dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+        try:
+            shutil.copy2(DB_PATH, bak)
+        except OSError:
+            return 0
+        for t, col in targets:
+            con.execute("update %s set %s=NULL where %s is not null and lower(trim(%s)) in ('null','')" % (t, col, col, col))
+        con.commit()
+        return found
+    finally:
+        con.close()
+
+
+def _no_null(v):
+    """أي قيمة جاية من نسخة احتياطية: النص "null" بيتحول لفاضي."""
+    if isinstance(v, str) and v.strip().lower() == "null":
+        return None
+    return v
+
 def _seed_if_missing():
     if os.path.exists(DB_PATH) or not os.path.exists(SEED_DB):
         return False
@@ -31,6 +72,13 @@ def _seed_if_missing():
         return True
     except OSError:
         return False
+
+_seed_if_missing()
+try:
+    clean_null_text()
+except Exception:
+    pass
+
 
 
 _seed_if_missing()
@@ -524,14 +572,14 @@ def restore(data):
     for r in (data.get("wells") or []):
         r = dict(r)
         wid = int(r.get("id") or r.get("n") or 0) or None
-        vals = {f: r.get(f) for f in WELL_FIELDS}
+        vals = {f: _no_null(r.get(f)) for f in WELL_FIELDS}
         if wid:
             vals["id"] = wid
         add_well(vals, n=wid)
     for r in (data.get("waitlist") or []):
         r = dict(r)
         wid = int(r.get("id") or r.get("n") or 0) or None
-        vals = {f: r.get(f) for f in WAIT_FIELDS}
+        vals = {f: _no_null(r.get(f)) for f in WAIT_FIELDS}
         if wid:
             vals["id"] = wid
         add_wait(vals)

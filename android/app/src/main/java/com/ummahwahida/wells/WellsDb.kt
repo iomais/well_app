@@ -33,6 +33,54 @@ object WellsDb {
 
     private val WAIT_TEXT = listOf("village", "area", "visited_by", "guide_name", "guide_phone", "notes")
 
+
+    /** نص من الجسر: الفاضي والنص "null" بيتحولوا لفاضي. */
+    private fun text(v: String?): String {
+        val t = (v ?: "").trim()
+        return if (t.equals("null", true)) "" else t
+    }
+
+    /** مرة واحدة: بنحوّل أي نص "null" قديم في القاعدة لقيمة فاضية (NULL)، بعد نسخة أمان. */
+    private fun cleanNullText(ctx: Context) {
+        val f = localFile(ctx)
+        if (!f.exists()) return
+        val db = open(ctx)
+        try {
+            var found = 0
+            val tables = mutableListOf<String>()
+            db.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'", null).use { c ->
+                while (c.moveToNext()) tables.add(c.getString(0))
+            }
+            val targets = mutableListOf<Pair<String, String>>()
+            for (t in tables) {
+                db.rawQuery("PRAGMA table_info($t)", null).use { c ->
+                    while (c.moveToNext()) {
+                        val name = c.getString(1)
+                        val type = (c.getString(2) ?: "").uppercase()
+                        if (type.contains("TEXT") || type.isEmpty()) targets.add(t to name)
+                    }
+                }
+            }
+            for ((t, col) in targets) {
+                db.rawQuery("SELECT count(*) FROM $t WHERE lower(trim($col))='null'", null).use { c ->
+                    if (c.moveToNext()) found += c.getInt(0)
+                }
+            }
+            if (found == 0) return
+            try {
+                val bak = java.io.File(f.parentFile, f.name + ".bak-nullclean")
+                if (!bak.exists()) f.copyTo(bak, overwrite = true)
+            } catch (e: Exception) { /* لو النسخة فشلت منكملش التنضيف */ return }
+            for ((t, col) in targets) {
+                db.execSQL("UPDATE $t SET $col=NULL WHERE lower(trim($col))='null'")
+            }
+        } catch (e: Exception) {
+            // مش هنوقف التطبيق لو التنضيف فشل
+        } finally {
+            db.close()
+        }
+    }
+
     fun localFile(ctx: Context): File = File(ctx.filesDir, DB_NAME)
 
     /** ينسخ النسخة اللي في assets أول مرة بس، ويرجّع ملف القاعدة المحلي. */
@@ -123,16 +171,17 @@ object WellsDb {
     /** إضافة أو تعديل بئر: لو فيه id موجود بيتعدّل، غير كده بيتضاف. بيرجّع الصف بعد الحفظ. */
     fun save(ctx: Context, json: String): String {
         val input = JSONObject(json)
-        val vals = COLS.map { c -> input.optString(c, "").trim() }
+        // JSONObject.optString بترجّع النص "null" للقيمة الفاضية، فبنتعامل معاها كفاضي
+        val vals = COLS.map { c -> if (input.isNull(c)) "" else text(input.optString(c, "")) }
         val wanted = input.optString("id", "").trim().toIntOrNull()?.takeIf { it > 0 }
         open(ctx).use { db ->
             val id: Long = if (wanted != null && exists(db, wanted)) {
-                val args = (vals.map { it as Any? } + wanted).toTypedArray()
+                val args = (vals.map { if (it.isEmpty()) null else it as Any? } + wanted).toTypedArray()
                 db.execSQL("UPDATE wells SET ${COLS.joinToString(",") { "$it=?" }} WHERE id=?", args)
                 wanted.toLong()
             } else {
                 val cv = android.content.ContentValues()
-                COLS.forEachIndexed { i, c -> cv.put(c, vals[i]) }
+                COLS.forEachIndexed { i, c -> if (vals[i].isEmpty()) cv.putNull(c) else cv.put(c, vals[i]) }
                 db.insert("wells", null, cv)
             }
             db.rawQuery("SELECT ${SELECT_COLS.joinToString(",")} FROM wells WHERE id=?", arrayOf(id.toString())).use { c ->
