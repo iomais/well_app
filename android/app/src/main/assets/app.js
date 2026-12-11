@@ -40,11 +40,20 @@ async function loadWells() {
 
 /* ---------- الكروت ---------- */
 
-function dms(s) { // 4°53'28.1"S 35°52'07.2"E -> {lat,lng}
-  const m = [...String(s || '').matchAll(/(\d+)°(\d+)'([\d.]+)"([NSEW])/g)];
-  if (m.length < 2) return null;
-  const c = x => { const v = +x[1] + x[2] / 60 + x[3] / 3600; return 'SW'.includes(x[4]) ? -v : v; };
-  return {lat: c(m[0]), lng: c(m[1])};
+function dms(s) { // 4°53'28.1"S 35°52'07.2"E  أو  -4.891124, 35.86866  -> {lat,lng}
+  const t = String(s == null ? '' : s).trim();
+  if (!t) return null;
+  const m = [...t.matchAll(/(\d+(?:\.\d+)?)°\s*(?:(\d+(?:\.\d+)?)'\s*)?(?:(\d+(?:\.\d+)?)"\s*)?([NSEW])/gi)];
+  if (m.length >= 2) {
+    const c = x => { const v = (+x[1]) + (+(x[2] || 0)) / 60 + (+(x[3] || 0)) / 3600; return 'SW'.includes(x[4].toUpperCase()) ? -v : v; };
+    return {lat: c(m[0]), lng: c(m[1])};
+  }
+  const d = t.match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);
+  if (d) {
+    const la = parseFloat(d[1]), lo = parseFloat(d[2]);
+    if (Math.abs(la) <= 90 && Math.abs(lo) <= 180) return {lat: la, lng: lo};
+  }
+  return null;
 }
 
 function locCell(r) {
