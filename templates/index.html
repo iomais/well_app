@@ -14,6 +14,10 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:Cairo,Tahoma,san
 header{background:var(--brand);color:#fff;padding:18px 0;position:sticky;top:0;z-index:7}
 .hin{max-width:1400px;margin:0 auto;padding:0 16px;display:flex;justify-content:space-between;align-items:center;gap:12px}
 .hnav{display:flex;gap:8px;flex-wrap:nowrap}
+.hicon{flex:none;width:40px;height:40px;display:inline-flex;align-items:center;justify-content:center;
+  background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.45);border-radius:10px;
+  text-decoration:none}
+.hicon:hover{background:rgba(255,255,255,.26)}
 .hnav .btn{white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
 .hnav .btn svg{flex:none}
 header h1{margin:0;font-size:20px}header p{margin:4px 0 0;opacity:.85;font-size:13px}
@@ -134,7 +138,7 @@ th{font-size:12px}
 <header><div class="hin"><div>
   <h1>آبار مؤسسة أمة واحدة — كوندوا دودوما</h1>
   <p>VISIMA VYA TAASISI YA UMMAT WAHID WILAYA YA KONDOA - DODOMA</p>
-</div><nav class="hnav"><a class="btn" href="/waitlist"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>قائمة الانتظار</span></a><a class="btn" href="/inventory"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l9-6 9 6v10H3z"/><path d="M8 20v-6h8v6"/><path d="M8 17h8"/></svg><span>المخزن</span></a><a class="btn" href="/sync-config" title="عنوان الكمبيوتر للتطبيق"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg><span>إعدادات المزامنة</span></a><span class="hdiv"></span><button type="button" class="btn" id="bk" title="ينزّل ملف JSON فيه كل الداتا"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7 11l5 5 5-5"/><path d="M4 19h16"/></svg><span>نسخة احتياطية</span></button><button type="button" class="btn" id="rs" title="يرجّع الداتا من ملف JSON"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V8"/><path d="M7 12l5-5 5 5"/><path d="M4 4h16"/></svg><span>استرجاع نسخة احتياطية</span></button></nav></div></header>
+</div><nav class="hnav"><a class="btn" href="/waitlist"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>قائمة الانتظار</span></a><a class="btn" href="/inventory"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l9-6 9 6v10H3z"/><path d="M8 20v-6h8v6"/><path d="M8 17h8"/></svg><span>المخزن</span></a><a class="btn" href="/sync-config" title="عنوان الكمبيوتر للتطبيق"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg><span>إعدادات المزامنة</span></a><span class="hdiv"></span><button type="button" class="btn" id="bk" title="ينزّل ملف JSON فيه كل الداتا"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7 11l5 5 5-5"/><path d="M4 19h16"/></svg><span>نسخة احتياطية</span></button><button type="button" class="btn" id="rs" title="يرجّع الداتا من ملف JSON"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V8"/><path d="M7 12l5-5 5 5"/><path d="M4 4h16"/></svg><span>استرجاع نسخة احتياطية</span></button></nav><a class="hicon" href="/map" title="الخريطة" aria-label="الخريطة"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14"/><path d="M15 6v14"/></svg></a></div></header>
 <main>
   <div id="stk"><div class="in">
   <div class="stats" id="stats"></div>
@@ -217,12 +221,18 @@ function dms(s) { // 4°53'28.1"S 35°52'07.2"E  أو  -4.891124, 35.86866  -> {
   }
   return null;
 }
+/* 2026-03-01 -> 01/03/2026 (للعرض بس؛ التخزين ISO) */
+function fmtDate(v){
+  const s=String(v??'').trim();
+  const m=s.match(/^(\d{4})-(\d{2})-(\d{2})(.*)$/);
+  return m ? (m[3]+'/'+m[2]+'/'+m[1]+m[4]) : s;
+}
 function cell(r,k){
   const v=r[k]; if(v==null||v==='') return '<span style="color:var(--mute)">—</span>';
   if(k==='location'){const p=dms(v); return p?`<a class="ltr" target="_blank" href="https://www.google.com/maps?q=${p.lat},${p.lng}">${esc(v)}</a>`:esc(v)}
   if(k.includes('phone')) return `<a class="ltr" href="tel:${esc(v)}">${esc(v)}</a>`;
   if(k==='depth') return esc(v)+' م';
-  if(/date|visit/.test(k)) return `<span class="ltr">${esc(v)}</span>`;
+  if(/date|visit/.test(k)) return `<span class="ltr">${esc(fmtDate(v))}</span>`;
   if(k==='well_no') return `<span class="ltr">${esc(v)}</span>`;
   if(k==='notes'){const t=String(v);return `<span title="${esc(t)}">${esc(t.length>40?t.slice(0,40)+'…':t)}</span>`}
   return esc(v);

@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>أماكن الآبار — آبار أمة واحدة</title>
+<link rel="stylesheet" href="/static/leaflet/leaflet.css">
+<style>
+:root{--bg:#f4f6f5;--card:#fff;--ink:#17302a;--mute:#66796f;--line:#dfe6e2;--brand:#0f6b57}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font-family:"Segoe UI",Tahoma,sans-serif;display:flex;flex-direction:column;height:100vh}
+header{background:var(--brand);color:#fff;padding:10px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex:none}
+header h1{margin:0;font-size:17px;font-weight:700}
+header p{margin:2px 0 0;font-size:10.5px;opacity:.85}
+header a{color:#fff;border:1px solid rgba(255,255,255,.5);border-radius:9px;padding:7px 12px;text-decoration:none;font-size:13px;white-space:nowrap}
+#note{padding:8px 16px;font-size:13px;color:var(--mute);background:var(--card);border-bottom:1px solid var(--line);flex:none}
+#note b{color:var(--ink)}
+#map{flex:1 1 auto;min-height:0}
+.mapoff{color:#b83a3a}
+.mapempty{padding:30px;text-align:center;color:var(--mute)}
+.mpop{font-size:13px;line-height:1.55;min-width:190px}
+.mhead{font-weight:700;font-size:14px;margin-bottom:5px;color:var(--brand)}
+.mrow{display:flex;justify-content:space-between;gap:10px;border-top:1px dashed var(--line);padding:3px 0}
+.mrow span{color:var(--mute)}
+.mrow b{font-weight:600}
+.mgo{display:inline-block;margin-top:7px;color:var(--brand);font-weight:600;text-decoration:none}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>أماكن الآبار</h1>
+    <p>VISIMA VYA TAASISI YA UMMAT WAHID WILAYA YA KONDOA - DODOMA</p>
+  </div>
+  <a href="/">← قائمة الآبار</a>
+</header>
+<div id="note">بجيب الآبار...</div>
+<div id="map"></div>
+<script src="/static/leaflet/leaflet.js"></script>
+<script>
+const TILE = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const ATTR = '&copy; OpenStreetMap';
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const blank = v => v === null || v === undefined
+  || String(v).trim() === '' || String(v).trim().toLowerCase() === 'null';
+
+/* 4°53'28.1"S 35°52'07.2"E  أو  -4.891124, 35.86866  ->  {lat,lng} */
+function dms(s) {
+  const t = String(s == null ? '' : s).trim();
+  if (!t) return null;
+  const m = [...t.matchAll(/(\d+(?:\.\d+)?)°\s*(?:(\d+(?:\.\d+)?)'\s*)?(?:(\d+(?:\.\d+)?)"\s*)?([NSEW])/gi)];
+  if (m.length >= 2) {
+    const c = x => {
+      const v = (+x[1]) + (+(x[2] || 0)) / 60 + (+(x[3] || 0)) / 3600;
+      return 'SW'.includes(x[4].toUpperCase()) ? -v : v;
+    };
+    return {lat: c(m[0]), lng: c(m[1])};
+  }
+  const d = t.match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);
+  if (d) {
+    const la = parseFloat(d[1]), lo = parseFloat(d[2]);
+    if (Math.abs(la) <= 90 && Math.abs(lo) <= 180) return {lat: la, lng: lo};
+  }
+  return null;
+}
+
+function popupHtml(r) {
+  const p = dms(r.location);
+  const line = (k, v) => blank(v) ? '' : `<div class="mrow"><span>${k}</span><b>${esc(v)}</b></div>`;
+  const gmap = p ? `<a class="mgo" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${p.lat},${p.lng}">افتح في خرائط جوجل</a>` : '';
+  return `<div class="mpop">
+    <div class="mhead">${esc(blank(r.well_name) ? 'بئر' : r.well_name)}${blank(r.well_no) ? '' : ' — رقم ' + esc(r.well_no)}</div>
+    ${line('القرية', r.village)}
+    ${line('الحي', r.area)}
+    ${line('الإمام', r.imam)}
+    ${line('تليفون الإمام', r.imam_phone)}
+    ${line('العمق', r.depth)}
+    ${line('آخر مرور', r.last_visit)}
+    ${gmap}
+  </div>`;
+}
+
+async function init() {
+  const note = document.getElementById('note');
+  const box = document.getElementById('map');
+  let rows = [];
+  try {
+    const r = await fetch('/api/wells');
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    rows = await r.json();
+  } catch (e) {
+    note.innerHTML = '<span class="mapoff">مش قادر أقرا الداتا من الموقع.</span>';
+    return;
+  }
+  const pts = [];
+  (rows || []).forEach(r => {
+    const p = dms(r.location);
+    if (p) pts.push({r, p});
+  });
+  const missing = (rows || []).length - pts.length;
+  note.innerHTML = `<b>${pts.length}</b> بئر على الخريطة`
+    + (missing > 0 ? ` — و<b>${missing}</b> بئر من غير إحداثيات` : '');
+
+  if (!pts.length) {
+    box.innerHTML = '<div class="mapempty">مفيش ولا بئر عنده إحداثيات في الداتا.</div>';
+    return;
+  }
+
+  const map = L.map(box, {zoomControl: true, attributionControl: true});
+  const layer = L.tileLayer(TILE, {maxZoom: 19, attribution: ATTR}).addTo(map);
+  let failed = 0;
+  layer.on('tileerror', () => {
+    failed += 1;
+    if (failed === 3) {
+      note.innerHTML += ' <span class="mapoff">الخريطة محتاجة نت لتحميل الصورة — الدبابيس موجودة بس الخلفية مش هتظهر.</span>';
+    }
+  });
+
+  const bounds = [];
+  pts.forEach(({r, p}) => {
+    const m = L.circleMarker([p.lat, p.lng], {
+      radius: 7, weight: 2, color: '#0f6b57', fillColor: '#2fae8f', fillOpacity: .9
+    }).addTo(map);
+    m.bindPopup(popupHtml(r), {maxWidth: 280});
+    bounds.push([p.lat, p.lng]);
+  });
+  if (bounds.length === 1) map.setView(bounds[0], 13);
+  else map.fitBounds(bounds, {padding: [30, 30]});
+  setTimeout(() => map.invalidateSize(), 150);
+}
+
+init();
+</script>
+</body>
+</html>

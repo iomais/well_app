@@ -150,6 +150,12 @@ def index():
     return render_template("index.html", fields=[{"key": c, "label": l, "type": t} for c, l, t in FIELDS])
 
 
+@app.get("/map")
+def map_page():
+    """صفحة الخريطة: كل الآبار اللي عندها إحداثيات على خريطة واحدة."""
+    return render_template("map.html")
+
+
 @app.get("/api/wells")
 def list_wells():
     return jsonify(store.wells())

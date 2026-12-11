@@ -11,6 +11,14 @@ const blank = v => v === null || v === undefined
   || String(v).trim() === '' || String(v).trim().toLowerCase() === 'null';
 const clean = v => (blank(v) ? '' : v);
 
+/* تاريخ للعرض: 2026-03-01 -> 01/03/2026 (التخزين بيفضل ISO) */
+const fmtDate = v => {
+  const s = String(v ?? '').trim();
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})(.*)$/);
+  return m ? (m[3] + '/' + m[2] + '/' + m[1] + m[4]) : s;
+};
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
 /* نداء الجسر (قراءة أو حفظ). بيرمي الخطأ لو رجع {error}. */
 function call(name, arg) {
   const b = bridge();

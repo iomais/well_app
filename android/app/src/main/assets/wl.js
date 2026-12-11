@@ -40,7 +40,7 @@ function wlCard(r) {
     </div>
     <div class="wl-kv">
       <span><small>الحي</small><b>${wlVal(r, 'area')}</b></span>
-      <span><small>تاريخ الزيارة</small><b>${r.visit_date ? `<span class="ltr">${esc(r.visit_date)}</span>` : '—'}</b></span>
+      <span><small>تاريخ الزيارة</small><b>${r.visit_date ? `<span class="ltr">${esc(fmtDate(r.visit_date))}</span>` : '—'}</b></span>
       <span><small>مين زارها</small><b>${wlVal(r, 'visited_by')}</b></span>
       <span><small>المرشد</small><b>${wlVal(r, 'guide_name')}</b></span>
       <span class="full"><small>هاتف المرشد</small><b>${ph(r.guide_phone)}</b></span>

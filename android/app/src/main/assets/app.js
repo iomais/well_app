@@ -14,10 +14,10 @@ const FIELDS = [
   ['imam_phone', 'رقم هاتف الإمام', 'tel', 'ltr'],
   ['location', 'موقع البئر', 'text', 'ltr'],
   ['cycle', 'دورة المرور', 'text'],
-  ['start_date', 'تاريخ الحفر', 'text', 'ltr'],
-  ['open_date', 'تاريخ الافتتاح', 'text', 'ltr'],
+  ['start_date', 'تاريخ الحفر', 'date', 'ltr'],
+  ['open_date', 'تاريخ الافتتاح', 'date', 'ltr'],
   ['depth', 'العمق', 'number'],
-  ['last_visit', 'تاريخ آخر مرور', 'text', 'ltr'],
+  ['last_visit', 'تاريخ آخر مرور', 'date', 'ltr'],
   ['deputy_phone', 'رقم النائب', 'tel', 'ltr'],
   ['mayor_phone', 'رقم العمدة', 'tel', 'ltr'],
   ['notes', 'ملاحظات', 'textarea']
@@ -69,7 +69,8 @@ function cell(r, k) {
   const v = r[k];
   if (blank(v)) return '<span class="muted">—</span>';
   if (k === 'imam_phone') return `<a class="ltr" href="tel:${esc(v)}">${esc(v)}</a>`;
-  if (k === 'well_no' || k === 'start_date' || k === 'open_date') return `<b class="ltr">${esc(v)}</b>`;
+  if (k === 'start_date' || k === 'open_date' || k === 'last_visit') return `<b class="ltr">${esc(fmtDate(v))}</b>`;
+  if (k === 'well_no') return `<b class="ltr">${esc(v)}</b>`;
   return `<b>${esc(v)}</b>`;
 }
 
@@ -131,10 +132,12 @@ function openForm(row, fromWaitId) {
   $('#fields').innerHTML = FIELDS.map(([key, label, type, cls]) => {
     const v = row && !blank(row[key]) ? esc(row[key]) : '';
     const extra = cls === 'ltr' ? ' dir="ltr"' : '';
+    // منتقي تاريخ؛ ولو القيمة القديمة مش ISO بنرجّعها خانة نص عشان ما نضيّعهاش
+    const t = (type === 'date' && v && !ISO_DATE.test(String(row[key]).trim())) ? 'text' : type;
     if (type === 'textarea') {
       return `<div class="fld full"><label for="f_${key}">${label}</label><textarea id="f_${key}" name="${key}" placeholder="ملاحظات عن البئر...">${v}</textarea></div>`;
     }
-    return `<div class="fld"><label for="f_${key}">${label}</label><input id="f_${key}" name="${key}" type="${type}" value="${v}"${extra}></div>`;
+    return `<div class="fld"><label for="f_${key}">${label}</label><input id="f_${key}" name="${key}" type="${t}" value="${v}"${extra}></div>`;
   }).join('');
   $('#form').hidden = false;
   syncModal();

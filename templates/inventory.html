@@ -136,6 +136,8 @@ const SRC_STORE='من المخزن', SRC_VILLAGE='مساهمة أهل القري
 let S={items:[],purchases:[],wells:[],issues:[],enough_all:0}, selItem=null, selWell=null;
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+/* 2026-03-01 -> 01/03/2026 (عرض بس) */
+function fmtDate(v){const s=String(v??'').trim();const m=s.match(/^(\d{4})-(\d{2})-(\d{2})(.*)$/);return m?(m[3]+'/'+m[2]+'/'+m[1]+m[4]):s}
 const fmt=v=>{v=Math.round(Number(v||0)*1e6)/1e6;return v.toLocaleString('en-US',{maximumFractionDigits:6})};
 const plain=v=>String(Math.round(Number(v)*1e6)/1e6);
 const SRCLBL={[SRC_STORE]:'من المخزن',[SRC_VILLAGE]:'مساهمة أهل القرية'};
@@ -188,10 +190,10 @@ function renderPurch(){
     pi.innerHTML='<div class="tw"><table class="iss"><thead><tr><th class="c">م</th><th>الصنف</th><th>الوحدة</th><th class="c">الكمية المشتراة</th></tr></thead><tbody>'+S.items.map(it=>`<tr><td class="c">${it.id}</td><td>${esc(it.name_ar)}</td><td>${esc(it.unit)}</td><td class="c"><input type="text" data-id="${it.id}" value="0"></td></tr>`).join('')+'</tbody></table></div>'}
   $('#purch').innerHTML=S.purchases.map(p=>{const part=p.kind==='partial';
     const det=part?p.items.map(x=>`${x.name_ar} (${fmt(x.qty)} ${x.unit})`).join('، '):'كل أصناف الطقم';
-    return `<tr class="clk" data-id="${p.id}"><td><span dir="ltr">${esc(p.date)}</span></td><td>${part?'أصناف ناقصة':'أطقم كاملة'}</td><td class="c">${part?'—':fmt(p.wells_count)}</td><td style="white-space:normal;min-width:200px">${esc(det)}</td><td>${esc(p.supplier)}</td><td class="c">${fmt(p.total_cost)}</td><td>${esc(p.note)}</td></tr>`}).join('')||'<tr><td colspan="7" class="muted" style="text-align:center;padding:20px">لا توجد مشتريات بعد.</td></tr>'}
+    return `<tr class="clk" data-id="${p.id}"><td><span dir="ltr">${esc(fmtDate(p.date))}</span></td><td>${part?'أصناف ناقصة':'أطقم كاملة'}</td><td class="c">${part?'—':fmt(p.wells_count)}</td><td style="white-space:normal;min-width:200px">${esc(det)}</td><td>${esc(p.supplier)}</td><td class="c">${fmt(p.total_cost)}</td><td>${esc(p.note)}</td></tr>`}).join('')||'<tr><td colspan="7" class="muted" style="text-align:center;padding:20px">لا توجد مشتريات بعد.</td></tr>'}
 $('#purch').onclick=e=>{const tr=e.target.closest('tr.clk');if(!tr)return;const p=S.purchases.find(x=>x.id==tr.dataset.id);if(!p)return;
-  let lines;if(p.kind==='partial'){lines=['أصناف ناقصة - '+p.date,...p.items.map(x=>`• ${x.name_ar}: ${fmt(x.qty)} ${x.unit} | ${fmt(x.cost)} TZS`)]}
-  else lines=[`أطقم كاملة لعدد (${fmt(p.wells_count)}) بئر - ${p.date}`];
+  let lines;if(p.kind==='partial'){lines=['أصناف ناقصة - '+fmtDate(p.date),...p.items.map(x=>`• ${x.name_ar}: ${fmt(x.qty)} ${x.unit} | ${fmt(x.cost)} TZS`)]}
+  else lines=[`أطقم كاملة لعدد (${fmt(p.wells_count)}) بئر - ${fmtDate(p.date)}`];
   lines.push(`التكلفة التقديرية: ${fmt(p.total_cost)} TZS`);dialog('معلومة',lines.join('\n'),[['موافق',true,true]])};
 $('#addp').onclick=async()=>{
   const partial=pmode()==='partial';const body={mode:pmode(),supplier:$('#psup').value,note:$('#pnote').value};
@@ -233,12 +235,12 @@ $('#reg').onclick=async()=>{
 let wshow=null;
 function renderReport(){
   const sel=$('#wpick');
-  const ent=S.issues.map((is,i)=>{const w=S.wells.find(x=>x.id===is.well_id)||{};return {i,is,w,label:`${wlabel(w)} (${(is.date||'').slice(0,10).replace(/-/g,'.')})`}});
+  const ent=S.issues.map((is,i)=>{const w=S.wells.find(x=>x.id===is.well_id)||{};return {i,is,w,label:`${wlabel(w)} (${fmtDate(is.date||'')})`}});
   sel.innerHTML=ent.map(e=>`<option value="${e.i}">${esc(e.label)}</option>`).join('');
   if(!ent.length){$('#winfo').textContent='لا توجد آبار مسجلة بعد.';$('#wrep').innerHTML='';return}
   if(wshow===null||wshow>=ent.length)wshow=ent.length-1;
   sel.value=wshow;const e=ent[wshow];
-  $('#winfo').textContent=`البئر: ${wlabel(e.w)} | المقاول: ${iso(e.is.contractor)} | التاريخ: ${ltr(e.is.date)} | إجمالي تكلفة المخزن: ${ltr(fmt(e.is.org_cost)+' TZS')}`;
+  $('#winfo').textContent=`البئر: ${wlabel(e.w)} | المقاول: ${iso(e.is.contractor)} | التاريخ: ${ltr(fmtDate(e.is.date))} | إجمالي تكلفة المخزن: ${ltr(fmt(e.is.org_cost)+' TZS')}`;
   $('#wrep').innerHTML=e.is.items.map((x,k)=>`<tr><td class="c">${k+1}</td><td>${esc(x.name_ar)}</td><td class="c">${fmt(x.qty)}</td><td>${esc(x.unit)}</td><td>${esc(x.source)}</td><td class="c">${fmt(x.cost)}</td></tr>`).join('')}
 $('#wpick').onchange=e=>{wshow=+e.target.value;renderReport()};
 load().then(()=>{wshow=null;renderReport()}).catch(e=>msg('تعذّر تحميل البيانات: '+e.message,false));

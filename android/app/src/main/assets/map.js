@@ -49,7 +49,7 @@ function popupHtml(r) {
     ${line('الإمام', r.imam)}
     ${line('تليفون الإمام', r.imam_phone)}
     ${line('العمق', r.depth)}
-    ${line('آخر مرور', r.last_visit)}
+    ${line('آخر مرور', blank(r.last_visit) ? '' : fmtDate(r.last_visit))}
     ${gmap}
   </div>`;
 }

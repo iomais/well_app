@@ -102,7 +102,7 @@ function renderPurch() {
       ? p.items.map(x => `${x.name_ar} (${fmt(x.qty)} ${x.unit})`).join('، ')
       : 'كل أصناف الطقم';
     return `<article class="icard">
-      <div class="ic-h"><b>${part ? 'أصناف ناقصة' : 'أطقم كاملة' + (p.wells_count ? ' — ' + fmt(p.wells_count) + ' بئر' : '')}</b><span class="unit ltr">${esc(p.date)}</span></div>
+      <div class="ic-h"><b>${part ? 'أصناف ناقصة' : 'أطقم كاملة' + (p.wells_count ? ' — ' + fmt(p.wells_count) + ' بئر' : '')}</b><span class="unit ltr">${esc(fmtDate(p.date))}</span></div>
       <div class="ic-en rtl">${esc(det || '—')}</div>
       <div class="ic-grid">
         <span><small>المورد</small><b>${esc(p.supplier || '—')}</b></span>
@@ -221,7 +221,7 @@ function doIssue() {
 function renderReport() {
   const ent = INV.issues.map((is, i) => ({i, is, w: INV.wells.find(x => x.id === is.well_id) || {}}));
   const sel = $('#wpick');
-  sel.innerHTML = ent.map(e => `<option value="${e.i}">${esc(wlLabel(e.w))} — ${esc(String(e.is.date || '').slice(0, 10))}</option>`).join('');
+  sel.innerHTML = ent.map(e => `<option value="${e.i}">${esc(wlLabel(e.w))} — ${esc(fmtDate(e.is.date || ''))}</option>`).join('');
   if (!ent.length) {
     $('#winfo').innerHTML = '<div class="small muted">لا توجد آبار مسجلة بعد.</div>';
     $('#wrep').innerHTML = '';
@@ -234,7 +234,7 @@ function renderReport() {
   $('#winfo').innerHTML = `<div class="small">
     <b>البئر:</b> ${esc(wlLabel(e.w))}<br>
     <b>المقاول:</b> ${esc(e.is.contractor || '—')}<br>
-    <b>التاريخ:</b> <span class="ltr">${esc(e.is.date || '')}</span><br>
+    <b>التاريخ:</b> <span class="ltr">${esc(fmtDate(e.is.date || ''))}</span><br>
     <b>إجمالي تكلفة المخزن:</b> <span class="ltr">${fmt(e.is.org_cost)}</span> TZS</div>`;
   $('#wrep').innerHTML = e.is.items.map(x => `<article class="icard">
     <div class="ic-h"><b>${esc(x.name_ar)}</b><span class="unit">${esc(x.unit)}</span></div>

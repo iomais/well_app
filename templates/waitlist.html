@@ -90,6 +90,8 @@ td.n{max-width:220px}
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const dash='<span style="color:var(--mute)">—</span>';
+/* 2026-03-01 -> 01/03/2026 (عرض بس) */
+function fmtDate(v){const s=String(v??'').trim();const m=s.match(/^(\d{4})-(\d{2})-(\d{2})(.*)$/);return m?(m[3]+'/'+m[2]+'/'+m[1]+m[4]):s}
 const v=x=>x==null||x===''?dash:esc(x);
 let msgT;function msg(t,ok=true){const m=$('#msg');m.textContent=t;m.className=ok?'ok':'bad';m.style.display='block';clearTimeout(msgT);msgT=setTimeout(()=>m.style.display='none',ok?3000:6000)}
 async function load(){
@@ -97,7 +99,7 @@ async function load(){
   $('#none').hidden=rows.length>0;
   $('#body').innerHTML=rows.map(r=>{const done=!!r.converted_at;
     const ph=x=>x?`<a class="ltr" href="tel:${esc(x)}">${esc(x)}</a>`:dash;
-    return `<tr class="${done?'done':''}"><td class="c">${r.priority!=null?`<span class="pr">${r.priority}</span>`:dash}</td><td><b>${esc(r.village)}</b></td><td>${v(r.area)}</td><td>${r.visit_date?`<span class="ltr">${esc(r.visit_date)}</span>`:dash}</td><td>${v(r.visited_by)}</td><td>${v(r.guide_name)}</td><td>${ph(r.guide_phone)}</td><td class="n">${v(r.notes)}</td><td class="c">${done?`<span class="badge" title="${esc(r.converted_at)}">اتحولت${r.well_name?' - '+esc(r.well_name):''}</span>`:`<a class="btn primary" href="/?from_wait=${r.id}">بدء العمل</a>`}</td></tr>`}).join('')}
+    return `<tr class="${done?'done':''}"><td class="c">${r.priority!=null?`<span class="pr">${r.priority}</span>`:dash}</td><td><b>${esc(r.village)}</b></td><td>${v(r.area)}</td><td>${r.visit_date?`<span class="ltr">${esc(fmtDate(r.visit_date))}</span>`:dash}</td><td>${v(r.visited_by)}</td><td>${v(r.guide_name)}</td><td>${ph(r.guide_phone)}</td><td class="n">${v(r.notes)}</td><td class="c">${done?`<span class="badge" title="${esc(r.converted_at)}">اتحولت${r.well_name?' - '+esc(r.well_name):''}</span>`:`<a class="btn primary" href="/?from_wait=${r.id}">بدء العمل</a>`}</td></tr>`}).join('')}
 $('#f').addEventListener('submit',async e=>{e.preventDefault();
   const body=Object.fromEntries(new FormData($('#f')));
   const r=await fetch('/api/waitlist',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
