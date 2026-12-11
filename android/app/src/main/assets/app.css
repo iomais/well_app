@@ -22,6 +22,7 @@ header{background:var(--brand);color:#fff;padding:10px 0;position:sticky;top:0;z
 .hin{max-width:1400px;margin:0 auto;padding:0 16px;display:flex;flex-direction:column;gap:5px}
 .hrow{display:flex;align-items:center;justify-content:space-between;gap:12px}
 header h1{margin:0;font-size:19px;line-height:1.25;font-weight:700;min-width:0;overflow-wrap:anywhere}
+header .hsub{font-size:14px;line-height:1.2;font-weight:600;opacity:.95}
 header p{margin:0;opacity:.85;font-size:10.5px;line-height:1.25;overflow-wrap:anywhere}
 /* أيقونة في الهيدر الأخضر (شمال الشاشة) */
 .hicon{flex:none;width:36px;height:36px;padding:0;display:inline-flex;align-items:center;justify-content:center;
@@ -101,6 +102,7 @@ a{color:var(--brand);text-decoration:none}
 @media (min-width:700px){
   header{padding:16px 0}
   header h1{font-size:23px}
+  header .hsub{font-size:17px}
   .hicon{width:40px;height:40px}
   header p{font-size:12.5px}
   .hnav{gap:8px}
