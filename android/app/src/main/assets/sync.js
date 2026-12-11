@@ -151,8 +151,15 @@ function newRemoteRows(local, remote) {
 }
 
 /* تعبئة الحقول الفارغة بس من الكمبيوتر — مفيش استبدال ولا مسح */
+/* عزل اتجاه الأرقام جوه نص عادي (من غير HTML): LRI … PDI */
+const iso = v => '\u2066' + String(v == null ? '' : v) + '\u2069';
+
+/* السحب بيملأ الخانات الفاضية بس.
+   أي خانة فيها قيمة على التليفون وقيمة مختلفة على الكمبيوتر = تعارض:
+   التليفون بيكسب، التعارض بيتسجل كمرفوض بالسبب، وقيمة التليفون بترجع تتبعت
+   للسيرفر بعد السحب (resend) عشان الكمبيوتر ياخد نفس القيمة. */
 function computeFills(local, remote, protect) {
-  const fills = {}, logs = [];
+  const fills = {}, logs = [], conflicts = [];
   for (const c of COLLS) {
     const mine = new Map((local[c] || []).map(r => [r.n, r]));
     const prot = new Set((protect[c] || []).map(r => r.n));
@@ -162,9 +169,24 @@ function computeFills(local, remote, protect) {
       if (!L || prot.has(r.n)) continue;
       const row = {n: r.n};
       let any = false;
+      const keep = {n: r.n};
+      let hasConflict = false;
       for (const f of (SYNC_FIELDS[c] || [])) {
         if (!(f in r)) continue;
-        if (isBlank(r[f]) || !isBlank(L[f])) continue;
+        if (isBlank(r[f])) continue;
+        if (!isBlank(L[f])) {
+          if (canon(r[f]) !== canon(L[f])) {
+            hasConflict = true;
+            keep[f] = L[f];
+            logs.push({
+              coll: c, title: rowTitle(c, L), field: FIELD_LABELS[f] || f,
+              old: String(r[f]), new: String(L[f]), direction: 'down', status: 'rejected',
+              reason: 'تعارض — أُخذت قيمة التليفون: ' + iso(L[f])
+                + '، ورُفضت قيمة الكمبيوتر: ' + iso(r[f])
+            });
+          }
+          continue;
+        }
         row[f] = r[f];
         any = true;
         logs.push({
@@ -173,9 +195,21 @@ function computeFills(local, remote, protect) {
         });
       }
       if (any) (fills[c] = fills[c] || []).push(row);
+      if (hasConflict) conflicts.push({coll: c, row: keep});
     }
   }
-  return {fills, logs};
+  return {fills, logs, conflicts};
+}
+
+/* ضمّ قيم التليفون اللي اترفضت قيمة الكمبيوتر في مقابلها إلى اللي هنرفعه */
+function mergeResend(changes, conflicts) {
+  for (const c of (conflicts || [])) {
+    const list = changes[c.coll] = changes[c.coll] || [];
+    const found = list.find(r => String(r.n) === String(c.row.n));
+    if (found) Object.assign(found, c.row);
+    else list.push(Object.assign({}, c.row));
+  }
+  return changes;
 }
 
 /* دمج صفوف الموقع: صفوفنا اللي هنبعتها هي الأحدث فبتفضل، والباقي بينزل */
@@ -259,11 +293,14 @@ async function syncNow() {
     }
 
     // 2-ب) تعبئة الحقول الفارغة بس (مفيش استبدال ولا مسح لأي قيمة على التليفون)
-    const {fills, logs: fillLogs} = computeFills(local, remote, protectRows(changes));
+    const {fills, logs: fillLogs, conflicts} = computeFills(local, remote, protectRows(changes));
     const fillCount = Object.keys(fills).reduce((a, k) => a + fills[k].length, 0);
     if (fillCount) {
       checkBridge(call('syncFill', JSON.stringify(fills)), 'تعبئة الحقول الفارغة');
     }
+
+    // 2-ج) التعارض: قيمة التليفون هي اللي بتفضل، وبترجع تتبعت للسيرفر بعد السحب
+    mergeResend(changes, conflicts);
 
     // 3) نرفع اللي اتغيّر محلياً (والسجل بيتبعت مع الرفع عشان يتحفظ عند الاتنين)
     let sent = {changed: 0, map: {}, log: []};
@@ -286,6 +323,13 @@ async function syncNow() {
     if (typeof loadWells === 'function') { await loadWells(); if (typeof render === 'function') render(); }
 
     const entries = (sent && sent.log) || fillLogs || [];
+    const changedCount = Number((sent && sent.changed) || 0);
+    if (!entries.length && changedCount > 0) {
+      entries.push({
+        coll: '', title: 'تحديث البيانات', field: 'عدد الصفوف',
+        old: '', new: String(changedCount), direction: 'up', status: 'ok', reason: ''
+      });
+    }
     if (entries.length) {
       try { call('syncLog', JSON.stringify(entries.map(e => Object.assign({batch: batch, ts: batchTime()}, e)))); }
       catch (err) { /* لو السجل مش متاح منكمل عادي */ }
@@ -437,7 +481,8 @@ function showSyncLog(batch) {
   if (rejRows.length) {
     html += '<div class="slgsec"><span>ما تم رفضه</span><i></i></div>';
     rejRows.forEach(r => {
-      html += '<div class="slgrej"><div class="t">' + esc(r.title || '') + '</div>'
+      html += '<div class="slgrej"><div class="t">' + esc(r.title || '')
+        + (r.field ? ' · ' + esc(r.field) : '') + '</div>'
         + '<div class="r">' + esc(r.reason || 'مرفوض') + '</div></div>';
     });
   }

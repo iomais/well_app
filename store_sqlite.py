@@ -655,6 +655,16 @@ NATURAL_KEY = {
 }
 
 
+
+def _has_nkey(coll, row):
+    """هل الصف الجاي معاه مفتاح طبيعي كامل؟ (الآبار: رقم البئر، أو القرية + اسم البئر)"""
+    if coll == WELLS:
+        if str(row.get("well_no") or "").strip():
+            return True
+        return bool(str(row.get("village") or "").strip() and str(row.get("well_name") or "").strip())
+    keys = NATURAL_KEY.get(coll, ())
+    return bool(keys) and all(str(row.get(f) or "").strip() for f in keys)
+
 def _table_cols(con, table):
     return [r[1] for r in con.execute("PRAGMA table_info(%s)" % table)]
 
@@ -750,7 +760,9 @@ def sync_push(rows, batch=None, app_log=None):
                 "ts": ts, "batch": batch, "device": "app", "coll": r.get("coll") or "",
                 "title": r.get("title") or "", "field": r.get("field") or "",
                 "old": r.get("old") or "", "new": r.get("new") or "",
-                "direction": "down", "status": "ok", "reason": "",
+                "direction": r.get("direction") or "down",
+                "status": r.get("status") or "ok",
+                "reason": r.get("reason") or "",
             })
         for coll, fields in SYNC_FIELDS.items():
             t = TABLE[coll]
@@ -804,6 +816,39 @@ def sync_push(rows, batch=None, app_log=None):
                         })
                 else:
                     cur = _current_row(coll, n)
+                    # ممكن الرقم نفسه يكون بيشير لبئر مختلف على السيرفر (ترقيم متفرّع).
+                    # لو المفتاح الطبيعي مختلف، الرقم مش دليل: بندور بالمفتاح الطبيعي.
+                    if cur is not None and _has_nkey(coll, row) and _nkey(coll, cur) != _nkey(coll, row):
+                        same = by_key.get(_nkey(coll, row))
+                        if same is not None and same != n:
+                            n = same
+                            cur = _current_row(coll, n)
+                            mapping.setdefault(coll, {})[str(row.get("n"))] = n
+                        else:
+                            cur = None
+                    # ترقيم الصف على التليفون مش لازم يساوي ترقيم السيرفر:
+                    # لو الرقم مش موجود هنا بندور على الصف بمفتاحه الطبيعي (رقم البئر مثلًا)
+                    # بدل ما نعمل صف مكرر أو نكتب فوق صف تاني.
+                    if cur is None and _has_nkey(coll, row):
+                        same = by_key.get(_nkey(coll, row))
+                        if same is not None:
+                            n = same
+                            cur = _current_row(coll, n)
+                            mapping.setdefault(coll, {})[str(row.get("n"))] = n
+                    if cur is None:
+                        # مفيش صف بالرقم ولا بالمفتاح: يبقى صف جديد فعلًا
+                        fresh = _next_id(con, t)
+                        _upsert(con, coll, fresh, doc, force_new=True)
+                        by_key[_nkey(coll, row)] = fresh
+                        mapping.setdefault(coll, {})[str(row.get("n"))] = fresh
+                        touched.append((coll, fresh))
+                        log_rows.append({
+                            "ts": ts, "batch": batch, "device": "app", "coll": coll,
+                            "title": row_title(coll, doc), "field": "إضافة صف جديد",
+                            "old": "", "new": "", "direction": "up", "status": "ok", "reason": "",
+                        })
+                        changed += 1
+                        continue
                     prev = (state.get(coll) or {}).get(str(n))
                     if cur is not None and prev is not None and _row_hash(coll, cur) != prev:
                         conflicts.setdefault(coll, {})[str(n)] = cur
