@@ -492,6 +492,20 @@ def _save_safety_copy():
         return ""
 
 
+@app.get("/api/sync/state")
+def sync_state_route():
+    """تشخيص سريع: السيرفر بيقرا من أنهي ملف، وفيه كام صف، وآخر سطور السجل، وبئر بالرقم لو طلب."""
+    if not _sync_allowed():
+        return jsonify(error="غير مصرح."), 401
+    out = {"db": store.DB_PATH, "exists": os.path.exists(store.DB_PATH),
+           "counts": store.counts(), "log_tail": store.log_tail(5)}
+    no = (request.args.get("well_no") or "").strip()
+    if no:
+        rows = [r for r in store.wells() if str(r.get("well_no") or "").strip() == no]
+        out["well"] = rows
+    return jsonify(out)
+
+
 @app.get("/api/sync/log")
 def sync_log_route():
     """سجل المزامنة: آخر الدفعات مع كل تغيير (خانة، من، إلى، الاتجاه، الحالة)."""

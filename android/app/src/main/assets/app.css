@@ -280,3 +280,5 @@ a{color:var(--brand);text-decoration:none}
 .slgf{padding:8px 13px 11px;border-top:1px solid var(--line)}
 .slgf .btn{width:100%;padding:10px;font-size:14px}
 .btn.icononly{padding:8px 9px;display:inline-flex;align-items:center;justify-content:center;gap:0}
+.slgcf{margin-top:3px;font-size:10.5px;line-height:1.35;color:var(--bad);background:#fdf3f3;border:1px solid #f0cfcf;border-radius:6px;padding:2px 6px;display:inline-block}
+.slgmore{margin:6px 0 2px;font-size:11px;line-height:1.5;color:var(--mute);background:var(--bg);border-radius:7px;padding:5px 8px}

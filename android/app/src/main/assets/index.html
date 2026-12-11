@@ -183,18 +183,20 @@
       <button type="button" class="btn primary" id="cfg-save">حفظ</button>
       <button type="button" class="btn" id="cfg-close">إغلاق</button>
     </div>
+    <button type="button" class="btn" id="cfg-full" style="width:100%">رفع كل البيانات من التليفون</button>
+    <p class="cfghint">لو بيانات الكمبيوتر قديمة أو ضاعت: يرفع كل صفوف التليفون مرة واحدة ويستبدل بها اللي على الكمبيوتر.</p>
   </div>
 </div>
 
 <div class="slg" id="slg" hidden>
   <div class="slgbox" role="dialog" aria-modal="true" aria-labelledby="slgtitle">
     <div class="slgh">
-      <button type="button" class="slgx" id="slgx" aria-label="إغلاق">✕</button>
+      <button type="button" class="slgx" id="slgx" aria-label="إغلاق" onclick="closeSyncLog()">✕</button>
       <div class="slgt"><h3 id="slgtitle">اكتملت المزامنة</h3><div class="sub" id="slgsub"></div></div>
     </div>
     <div class="slgb" id="slgb"></div>
     <div class="slghint">توجد سطور أخرى — اسحب داخل النافذة</div>
-    <div class="slgf"><button type="button" class="btn primary" id="slgok">حسنًا</button></div>
+    <div class="slgf"><button type="button" class="btn primary" id="slgok" onclick="closeSyncLog()">حسنًا</button></div>
   </div>
 </div>
 

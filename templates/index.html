@@ -161,6 +161,7 @@ th{font-size:12px}
 .slgsec{display:flex;align-items:center;gap:10px;margin:10px 0 6px}
 .slgsec span{font-size:13px;font-weight:700;color:var(--bad);white-space:nowrap}
 .slgsec i{flex:1 1 auto;height:1px;background:#f0cfcf}
+.slgcf{margin-top:4px;font-size:11px;line-height:1.4;color:var(--bad);background:color-mix(in srgb,var(--bad) 7%,transparent);border:1px solid #f0cfcf;border-radius:6px;padding:2px 7px;display:inline-block}
 .slgrej{border:1px solid #f0cfcf;background:color-mix(in srgb,var(--bad) 7%,transparent);border-radius:10px;padding:6px 10px;margin-bottom:6px}
 .slgrej .t{font-size:12.5px;font-weight:700;color:var(--bad);margin-bottom:2px}
 .slgrej .r{font-size:11.5px;line-height:1.45;color:var(--bad);opacity:.85}
@@ -462,7 +463,9 @@ function slgBatchHtml(b) {
       (dir[0] ? '<span class="slgdir ' + dir[1] + '">' + dir[0] + '</span>' : '') + '</div>' +
       '<div class="slgln"><span class="k">الخانة:</span><span class="old">' + esc(r.field || '—') + '</span></div>' +
       '<div class="slgln"><span class="k">من:</span>' + slgVal(r.old) + '</div>' +
-      '<div class="slgln"><span class="k">إلى:</span>' + slgVal(r.new) + '</div></div>';
+      '<div class="slgln"><span class="k">إلى:</span>' + slgVal(r.new) + '</div>' +
+      (r.conflict || (r.reason && /تعارض/.test(r.reason))
+        ? '<div class="slgcf">' + esc(r.reason || 'تعارض') + '</div>' : '') + '</div>';
   });
   if (bad.length) {
     h += '<div class="slgsec"><span>ما تم رفضه</span><i></i></div>';

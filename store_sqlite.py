@@ -11,10 +11,29 @@ import datetime as dt
 import hashlib
 import json
 import os
+import shutil
 import sqlite3
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.environ.get("WELLS_DB") or os.path.join(BASE, "data", "wells.db")
+
+# داتا البداية (بتروح مع الزيب باسم مختلف): بتتنسخ مرة واحدة بس لما مفيش داتا خالص.
+# أي داتا موجودة على الكمبيوتر مبتتلمسش أبدًا.
+SEED_DB = os.path.join(BASE, "data", "wells-seed.db")
+
+
+def _seed_if_missing():
+    if os.path.exists(DB_PATH) or not os.path.exists(SEED_DB):
+        return False
+    try:
+        os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
+        shutil.copy2(SEED_DB, DB_PATH)
+        return True
+    except OSError:
+        return False
+
+
+_seed_if_missing()
 
 WELLS, WAIT, INV, PUR, ISS = "wells", "waitlist", "inventory", "purchases", "issues"
 COLLECTIONS = [WELLS, WAIT, INV, PUR, ISS]
@@ -84,11 +103,16 @@ def row_title(coll, row):
     if coll == WELLS:
         no = str(r.get("well_no") or "").strip()
         nm = str(r.get("well_name") or "").strip()
+        vil = str(r.get("village") or "").strip()
         if no and nm:
             return "بئر %s — %s" % (no, nm)
         if no:
-            return "بئر %s" % no
-        return nm or "بئر"
+            return "بئر %s" % no + (" — %s" % (nm or vil) if (nm or vil) else "")
+        if nm:
+            return "بئر — %s" % nm + (" — %s" % vil if vil else "")
+        if vil:
+            return "بئر — %s" % vil
+        return "بئر بدون رقم"
     if coll == WAIT:
         return "قائمة الانتظار — %s" % (str(r.get("village") or "").strip() or "قرية")
     if coll == INV:
@@ -811,7 +835,7 @@ def sync_push(rows, batch=None, app_log=None):
                         touched.append((coll, fresh))
                         log_rows.append({
                             "ts": ts, "batch": batch, "device": "app", "coll": coll,
-                            "title": row_title(coll, doc), "field": "إضافة صف جديد",
+                            "title": row_title(coll, _current_row(coll, fresh) or doc), "field": "إضافة صف جديد",
                             "old": "", "new": "", "direction": "up", "status": "ok", "reason": "",
                         })
                 else:
@@ -859,8 +883,23 @@ def sync_push(rows, batch=None, app_log=None):
                             "reason": "تعارض — عُدِّل على الكمبيوتر بعد آخر مزامنة.",
                         })
                         continue
-                    # سجل الفروق خانة خانة قبل الكتابة
+                    # ممنوع مسح قيمة موجودة على الكمبيوتر بقيمة فاضية جاية من التليفون
                     if cur:
+                        for f in list(doc.keys()):
+                            nv, ov = doc.get(f), cur.get(f)
+                            blank_new = nv is None or str(nv).strip() == ""
+                            blank_old = ov is None or str(ov).strip() == ""
+                            if blank_new and not blank_old:
+                                del doc[f]
+                                log_rows.append({
+                                    "ts": ts, "batch": batch, "device": "app", "coll": coll,
+                                    "title": row_title(coll, cur), "field": f,
+                                    "old": str(ov), "new": "",
+                                    "direction": "up", "status": "rejected",
+                                    "reason": "مرفوض — القيمة موجودة على الكمبيوتر ومش هتتمسح",
+                                })
+                    # سجل الفروق خانة خانة قبل الكتابة (إلا لو الصف صامت: التطبيق سجّله بالفعل)
+                    if cur and not row.get("silent"):
                         for f in fields:
                             if f not in doc:
                                 continue

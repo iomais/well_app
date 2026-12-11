@@ -66,6 +66,16 @@ class MainActivity : Activity() {
             loadUrl("file:///android_asset/index.html")
         }
         setContentView(web)
+
+        // زر الرجوع: يقفل أي نافذة مفتوحة الأول (السجل/الإعدادات/الفورم)، وبعد كده يخرج
+    }
+
+    /** زر الرجوع: لو فيه نافذة مفتوحة في الصفحة تتقفل، وإلا يخرج من التطبيق. */
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        web.evaluateJavascript("(function(){try{return backPressed();}catch(e){return '0';}})()") { res ->
+            if (res == null || !res.contains("1")) finish()
+        }
     }
 
     /** أي لينك جوه الصفحة (خريطة جوجل، رقم تليفون) بيتفتح بره التطبيق. */

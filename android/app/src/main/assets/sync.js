@@ -126,10 +126,14 @@ const SYNC_FIELDS = {
 function rowTitle(coll, r) {
   r = r || {};
   if (coll === 'wells') {
-    const no = String(r.well_no || '').trim(), nm = String(r.well_name || '').trim();
+    const no = String(r.well_no || '').trim();
+    const nm = String(r.well_name || '').trim();
+    const vil = String(r.village || '').trim();
     if (no && nm) return 'بئر ' + no + ' — ' + nm;
-    if (no) return 'بئر ' + no;
-    return nm || 'بئر';
+    if (no) return 'بئر ' + no + ((nm || vil) ? ' — ' + (nm || vil) : '');
+    if (nm) return 'بئر — ' + nm + (vil ? ' — ' + vil : '');
+    if (vil) return 'بئر — ' + vil;
+    return 'بئر بدون رقم';
   }
   if (coll === 'waitlist') return 'قائمة الانتظار — ' + (String(r.village || '').trim() || 'قرية');
   if (coll === 'inventory') return 'المخزن — ' + (String(r.name_ar || '').trim() || 'صنف');
@@ -178,11 +182,12 @@ function computeFills(local, remote, protect) {
           if (canon(r[f]) !== canon(L[f])) {
             hasConflict = true;
             keep[f] = L[f];
+            // سطر واحد بس للخانة: القيمة اللي اتحفظت، ومعاها تنبيه باللي الكمبيوتر كان كاتبه
             logs.push({
               coll: c, title: rowTitle(c, L), field: FIELD_LABELS[f] || f,
-              old: String(r[f]), new: String(L[f]), direction: 'down', status: 'rejected',
-              reason: 'تعارض — أُخذت قيمة التليفون: ' + iso(L[f])
-                + '، ورُفضت قيمة الكمبيوتر: ' + iso(r[f])
+              old: String(L[f]), new: String(L[f]), direction: 'up', status: 'ok',
+              conflict: true,
+              reason: 'تعارض — قيمة الكمبيوتر كانت: ' + iso(r[f])
             });
           }
           continue;
@@ -206,8 +211,9 @@ function mergeResend(changes, conflicts) {
   for (const c of (conflicts || [])) {
     const list = changes[c.coll] = changes[c.coll] || [];
     const found = list.find(r => String(r.n) === String(c.row.n));
-    if (found) Object.assign(found, c.row);
-    else list.push(Object.assign({}, c.row));
+    const row = Object.assign({silent: true}, c.row);
+    if (found) Object.assign(found, row);
+    else list.push(row);
   }
   return changes;
 }
@@ -260,6 +266,44 @@ async function sitePush(changes, batch, log) {
 /* ---------- العملية كلها ---------- */
 
 let syncing = false;
+
+/* رفع كل البيانات من التليفون: بيستخدمه لما بيانات الكمبيوتر تكون قديمة أو ضاعت.
+   كل صف بيتبعت كأنه جديد، والسيرفر بيطابقه بمفتاحه الطبيعي (رقم البئر) فيحدّثه أو يضيفه. */
+async function fullUpload() {
+  const cfg = syncCfg();
+  if (!cfg.url) { openCfg(); toast('يجب تحديد عنوان الكمبيوتر أولًا'); return; }
+  if (!confirm('هيتم رفع كل بيانات التليفون للكمبيوتر واستبدال القيم اللي هناك. متأكد؟')) return;
+  paintSync('جارٍ رفع كل البيانات...');
+  try {
+    const local = call('syncSnapshot');
+    const rows = {};
+    let total = 0;
+    for (const c of COLLS) {
+      rows[c] = (local[c] || []).map(r => { total++; return Object.assign({}, r, {new: true}); });
+    }
+    const batch = 'full' + Date.now();
+    const sent = await sitePush(rows, batch, []);
+    if (sent && sent.map && Object.keys(sent.map).length) {
+      try { call('syncRemap', JSON.stringify(sent.map)); } catch (e) { /* مش مشكلة */ }
+    }
+    const after = call('syncSnapshot');
+    const nextShadow = {};
+    for (const c of COLLS) {
+      nextShadow[c] = {};
+      for (const r of (after[c] || [])) nextShadow[c][r.n] = r;
+    }
+    shadowSave(nextShadow);
+    localStorage.setItem(SYNC_AT, new Date().toISOString());
+    paintSync();
+    closeCfg();
+    toast('تم رفع ' + total + ' صف من التليفون');
+    if (typeof loadWells === 'function') { await loadWells(); if (typeof render === 'function') render(); }
+    if (sent && sent.log && sent.log.length) showSyncLog({batch: batch, ts: batchTime(), rows: sent.log});
+  } catch (e) {
+    paintSync();
+    toast(friendlyError(e));
+  }
+}
 
 async function syncNow() {
   if (syncing) return;
@@ -398,6 +442,36 @@ function batchTime() {
     + ' — ' + p(d.getHours()) + ':' + p(d.getMinutes());
 }
 
+/* إغلاق نافذة السجل: دالة عامة عشان تشتغل من onclick ومن زر الرجوع في أندرويد */
+function closeSyncLog() {
+  const box = document.getElementById('slg');
+  if (!box) return '0';
+  box.hidden = true;
+  box.style.display = 'none';
+  box.setAttribute('aria-hidden', 'true');
+  document.body.classList.remove('modal');
+  return '1';
+}
+function openSyncLogBox() {
+  const box = document.getElementById('slg');
+  if (!box) return null;
+  box.style.display = '';
+  box.setAttribute('aria-hidden', 'false');
+  box.hidden = false;
+  document.body.classList.add('modal');
+  return box;
+}
+/* للـWebView: ترجع '1' لو كانت النافذة مفتوحة واتقفلت */
+function backPressed() {
+  const box = document.getElementById('slg');
+  if (box && !box.hidden) { closeSyncLog(); return '1'; }
+  const cfg = document.getElementById('cfgmodal');
+  if (cfg && !cfg.hidden) { closeCfg(); return '1'; }
+  const form = document.getElementById('form');
+  if (form && !form.hidden) { form.hidden = true; syncModal(); return '1'; }
+  return '0';
+}
+
 /* سجل المزامنة كامل: كل الدفعات المحفوظة على التليفون */
 function openSyncLog() {
   const box = document.getElementById('slg');
@@ -414,8 +488,7 @@ function openSyncLog() {
     if (hint0) hint0.hidden = true;
     if (sub) sub.textContent = '';
     if (body) body.innerHTML = '<div class="muted" style="padding:14px">لا يوجد سجل مزامنة بعد.</div>';
-    box.hidden = false;
-    document.body.classList.add('modal');
+    openSyncLogBox();
     return;
   }
   let html = '';
@@ -434,6 +507,8 @@ function openSyncLog() {
         + (down ? 'تم التنزيل من الكمبيوتر' : 'تم الرفع من التليفون') + '</span></div>'
         + '<div class="slgln"><span class="k">من:</span><span class="old">' + (isBlank(r.old) ? 'فارغ' : esc(r.old)) + '</span></div>'
         + '<div class="slgln"><span class="k">إلى:</span>' + ltrSpan(isBlank(r.new) ? 'فارغ' : r.new) + '</div>'
+        + (r.conflict || (r.reason && /تعارض/.test(r.reason))
+            ? '<div class="slgcf">' + esc(r.reason || 'تعارض') + '</div>' : '')
         + '</div>';
     });
     if (rej.length) {
@@ -446,10 +521,17 @@ function openSyncLog() {
     html += '</div>';
   });
   if (sub) sub.textContent = bs.length + ' عملية مزامنة · ' + nOk + ' تغيير · ' + nRej + ' مرفوض';
+  html = conflictHintHtml(bs.reduce((a, b) => a.concat(b.rows || []), [])) + html;
   if (body) body.innerHTML = html;
   if (hint0) hint0.hidden = !(body && body.scrollHeight > body.clientHeight + 4);
   box.hidden = false;
   document.body.classList.add('modal');
+}
+
+/* سطر تذكير واحد لو فيه تعارضات */
+function conflictHintHtml(rows) {
+  const has = (rows || []).some(r => r.conflict || (r.reason && /تعارض/.test(r.reason)));
+  return has ? '<div class="slgmore">فيه تعارضات — تقدر ترفع كل البيانات من التليفون من شاشة الإعدادات.</div>' : '';
 }
 
 function ltrSpan(v) {
@@ -476,6 +558,8 @@ function showSyncLog(batch) {
       + (down ? 'تم التنزيل من الكمبيوتر' : 'تم الرفع من التليفون') + '</span></div>'
       + '<div class="slgln"><span class="k">من:</span><span class="old">' + (isBlank(r.old) ? 'فارغ' : esc(r.old)) + '</span></div>'
       + '<div class="slgln"><span class="k">إلى:</span>' + ltrSpan(isBlank(r.new) ? 'فارغ' : r.new) + '</div>'
+      + (r.conflict || (r.reason && /تعارض/.test(r.reason))
+          ? '<div class="slgcf">' + esc(r.reason || 'تعارض') + '</div>' : '')
       + '</div>';
   });
   if (rejRows.length) {
@@ -486,9 +570,9 @@ function showSyncLog(batch) {
         + '<div class="r">' + esc(r.reason || 'مرفوض') + '</div></div>';
     });
   }
+  html = conflictHintHtml(rows) + html;
   document.getElementById('slgb').innerHTML = html || '<div class="muted" style="padding:14px">لا توجد تغييرات.</div>';
-  box.hidden = false;
-  document.body.classList.add('modal');
+  openSyncLogBox();
 }
 
 /* ---------- إعدادات المزامنة ---------- */
@@ -534,6 +618,8 @@ document.addEventListener('DOMContentLoaded', () => {
     c.addEventListener('click', openCfg);
     if (CFG_URL_ONLY_ON_FAILURE) c.style.display = 'none';
   }
+  const fu = document.getElementById('cfg-full');
+  if (fu) fu.addEventListener('click', fullUpload);
   const lg = document.getElementById('nav-log');
   if (lg) lg.addEventListener('click', openSyncLog);
   const bk = document.getElementById('nav-backup');
@@ -547,16 +633,15 @@ document.addEventListener('DOMContentLoaded', () => {
   const md = document.getElementById('cfgmodal');
   if (md) md.addEventListener('click', e => { if (e.target === md) closeCfg(); });
 
-  const slg = document.getElementById('slg');
-  const closeLog = () => {
-    if (!slg) return;
-    slg.hidden = true;
-    document.body.classList.remove('modal');
-  };
-  const okBtn = document.getElementById('slgok');
-  if (okBtn) okBtn.addEventListener('click', closeLog);
-  const xBtn = document.getElementById('slgx');
-  if (xBtn) xBtn.addEventListener('click', closeLog);
-  if (slg) slg.addEventListener('click', e => { if (e.target === slg) closeLog(); });
+  // إغلاق النافذة بأكتر من مسار: onclick على الزرارين + مستمع على المستند + الضغط على الخلفية
+  document.addEventListener('click', e => {
+    const t = e.target;
+    if (!t || !t.closest) return;
+    if (t.id === 'slgok' || t.id === 'slgx' || t.closest('#slgok') || t.closest('#slgx')) {
+      closeSyncLog();
+      return;
+    }
+    if (t.id === 'slg') closeSyncLog();
+  }, true);
   paintSync();
 });
