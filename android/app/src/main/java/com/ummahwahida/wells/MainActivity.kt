@@ -1,7 +1,13 @@
 package com.ummahwahida.wells
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.Looper
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
@@ -19,7 +25,11 @@ import org.json.JSONObject
  */
 class MainActivity : Activity() {
 
-    private companion object { const val REQ_RESTORE = 4711; const val REQ_BACKUP = 4712 }
+    private companion object {
+        const val REQ_RESTORE = 4711
+        const val REQ_BACKUP = 4712
+        const val REQ_LOCATION = 4713
+    }
 
     private lateinit var web: WebView
 
@@ -115,6 +125,13 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun waitConvert(json: String): String = safe { WellsDb.waitConvert(this@MainActivity, json) }
 
+        // ---------- الموقع (علامة «مكاني») ----------
+        @JavascriptInterface
+        fun askLocation(): String {
+            runOnUiThread { startLocation() }
+            return JSONObject().put("ok", true).toString()
+        }
+
         // ---------- النسخة الاحتياطية والاسترجاع ----------
         @JavascriptInterface
         fun backup(): String {
@@ -126,6 +143,80 @@ class MainActivity : Activity() {
         fun recovery(): String {
             runOnUiThread { pickBackupFile() }
             return JSONObject().put("ok", true).toString()
+        }
+    }
+
+    // ===================== الموقع =====================
+    // بيقرأ الموقع من الجهاز (GPS أو شبكة) ويبعته للصفحة. مفيش أي تخزين ولا إرسال لأي سيرفر.
+
+    private var gotFix = false
+
+    private fun startLocation() {
+        gotFix = false
+        val fine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarse = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!fine && !coarse) {
+            requestPermissions(
+                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+                REQ_LOCATION
+            )
+            return
+        }
+        fetchLocation()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQ_LOCATION) return
+        if (grantResults.any { it == PackageManager.PERMISSION_GRANTED }) fetchLocation()
+        else deliverLocation(JSONObject().put("error", "permission").toString())
+    }
+
+    private fun fetchLocation() {
+        val lm = getSystemService(LOCATION_SERVICE) as? LocationManager ?: run {
+            deliverLocation(JSONObject().put("error", "noprovider").toString()); return
+        }
+        // آخر قراءة معروفة أولاً (بتبقى أسرع)
+        val last = try {
+            listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+                .mapNotNull { p -> try { lm.getLastKnownLocation(p) } catch (e: SecurityException) { null } }
+                .maxByOrNull { it.time }
+        } catch (e: Exception) { null }
+        if (last != null) deliverLocation(fixJson(last))
+
+        val provider = when {
+            lm.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
+            lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
+            else -> {
+                if (last == null) deliverLocation(JSONObject().put("error", "gps_off").toString())
+                return
+            }
+        }
+        try {
+            lm.requestSingleUpdate(provider, object : LocationListener {
+                override fun onLocationChanged(location: Location) = deliverLocation(fixJson(location))
+                override fun onProviderEnabled(provider: String) {}
+                override fun onProviderDisabled(provider: String) {}
+                @Deprecated("Deprecated in Java")
+                override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
+            }, Looper.getMainLooper())
+        } catch (e: SecurityException) {
+            if (last == null) deliverLocation(JSONObject().put("error", "denied").toString())
+        }
+    }
+
+    private fun fixJson(loc: Location): String = JSONObject()
+        .put("lat", loc.latitude)
+        .put("lng", loc.longitude)
+        .put("acc", loc.accuracy.toDouble())
+        .put("age", ((System.currentTimeMillis() - loc.time) / 1000).toInt())
+        .toString()
+
+    private fun deliverLocation(json: String) {
+        if (gotFix) return
+        gotFix = true
+        runOnUiThread {
+            web.evaluateJavascript("window.onMyLocation && window.onMyLocation($json);", null)
         }
     }
 

@@ -15,13 +15,26 @@ function mapOverlay() {
   box.hidden = true;
   box.innerHTML = `
     <div class="mapbar">
-      <button type="button" class="btn" id="map-close">إغلاق</button>
+      <button type="button" class="mapicon" id="map-me" title="مكاني" aria-label="مكاني">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3"/><path d="M12 2v3"/><path d="M12 19v3"/>
+          <path d="M2 12h3"/><path d="M19 12h3"/>
+        </svg>
+      </button>
       <div class="maptitle">أماكن الآبار</div>
+      <button type="button" class="mapicon" id="map-close" title="إغلاق" aria-label="إغلاق">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M6 6l12 12"/><path d="M18 6L6 18"/>
+        </svg>
+      </button>
     </div>
     <div class="mapnote" id="map-note"></div>
     <div id="mapcanvas"></div>`;
   document.body.appendChild(box);
   box.querySelector('#map-close').addEventListener('click', closeMap);
+  box.querySelector('#map-me').addEventListener('click', locateMe);
   return box;
 }
 
@@ -93,6 +106,14 @@ function openMap() {
 
   // لازم invalidateSize بعد ما العنصر يبان
   setTimeout(() => mapObj.invalidateSize(), 120);
+
+  // لو وافق على الموقع قبل كده، بنحط العلامة بهدوء من غير ما نحرّك الخريطة
+  try {
+    if (localStorage.getItem('wells.loc.ok') === '1') {
+      const b = bridge();
+      if (b && typeof b.askLocation === 'function') { locQuiet = true; call('askLocation'); }
+    }
+  } catch (e) { /* مش مشكلة */ }
 }
 
 function closeMap() {
@@ -105,3 +126,75 @@ document.addEventListener('DOMContentLoaded', () => {
   const b = document.getElementById('nav-map');
   if (b) b.addEventListener('click', openMap);
 });
+
+
+/* ---------- مكاني ---------- */
+let meLayer = null;
+let locQuiet = false;   // لو true: بنعرض العلامة من غير ما نحرّك الخريطة
+
+function meNote(msg) {
+  const n = document.getElementById('map-note');
+  if (n) n.innerHTML = msg;
+}
+
+function failMe(code) {
+  try { if (code === 'permission' || code === 'denied') localStorage.removeItem('wells.loc.ok'); } catch (e) {}
+  const map = {
+    permission: 'مرفوض إذن الموقع — لازم تسمح للتطبيق بالوصول للموقع من إعدادات التليفون.',
+    gps_off: 'خدمة الموقع (GPS) مقفولة على التليفون — افتحها من إعدادات التليفون.',
+    noprovider: 'التليفون مش بيدي قراءة موقع دلوقتي.',
+    timeout: 'مكانش فيه قراءة موقع — جرّب تاني في مكان مكشوف.'
+  };
+  meNote(map[code] || 'مش قادر أجيب مكانك دلوقتي.');
+}
+
+function showMe(lat, lng, acc, age) {
+  try { localStorage.setItem('wells.loc.ok', '1'); } catch (e) {}
+  if (!mapObj) return;
+  if (meLayer) { mapObj.removeLayer(meLayer); meLayer = null; }
+  const g = L.layerGroup();
+  if (acc && acc > 0) {
+    L.circle([lat, lng], {radius: acc, color: '#1a73e8', weight: 1, fillColor: '#1a73e8', fillOpacity: .12}).addTo(g);
+  }
+  L.circleMarker([lat, lng], {
+    radius: 8, weight: 3, color: '#fff', fillColor: '#1a73e8', fillOpacity: 1
+  }).addTo(g);
+  g.addTo(mapObj);
+  meLayer = g;
+  if (locQuiet) return;   // من غير ما نغيّر عرض الخريطة
+  mapObj.setView([lat, lng], Math.max(mapObj.getZoom(), 15));
+  const d = (acc && acc > 0) ? ' — دقة حوالي ±' + Math.round(acc) + ' متر' : '';
+  const t = (age && age > 60) ? ' (آخر قراءة قبل ' + Math.round(age / 60) + ' دقيقة)' : '';
+  meNote('مكانك متعلّم بالأزرق' + d + t);
+}
+
+function locateMe() {
+  locQuiet = false;
+  meNote('بجيب مكانك...');
+  const b = bridge();
+  if (b && typeof b.askLocation === 'function') {
+    try { call('askLocation'); } catch (e) { failMe('noprovider'); }
+    setTimeout(() => { if (meNote.textContent && document.getElementById('map-note').innerHTML === 'بجيب مكانك...') failMe('timeout'); }, 15000);
+    return;
+  }
+  // بديل للمتصفح (لو اتفتحت الصفحة على الكمبيوتر)
+  if (navigator.geolocation) {
+    navigator.geolocation.getCurrentPosition(
+      p => showMe(p.coords.latitude, p.coords.longitude, p.coords.accuracy, 0),
+      () => failMe('permission'),
+      {enableHighAccuracy: true, timeout: 15000, maximumAge: 60000}
+    );
+  } else {
+    failMe('noprovider');
+  }
+}
+
+/* الجسر بينده الدالة دي لما يجيب قراءة الموقع */
+window.onMyLocation = function (json) {
+  let j = json;
+  if (typeof j === 'string') { try { j = JSON.parse(j); } catch (e) { j = {}; } }
+  if (!j || j.error) { failMe(j && j.error); return; }
+  if (typeof j.lat === 'number' && typeof j.lng === 'number') {
+    showMe(j.lat, j.lng, j.acc, j.age);
+  }
+};
