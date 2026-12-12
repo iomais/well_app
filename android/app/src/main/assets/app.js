@@ -66,7 +66,7 @@ function locCell(r) {
 }
 
 function cell(r, k) {
-  const v = r[k];
+  const v = upText(k, r[k]);
   if (blank(v)) return '<span class="muted">—</span>';
   if (k === 'imam_phone') return `<a class="ltr" href="tel:${esc(v)}">${esc(v)}</a>`;
   if (k === 'start_date' || k === 'open_date' || k === 'last_visit') return `<b class="ltr">${esc(fmtDate(v))}</b>`;
@@ -93,7 +93,7 @@ function card(r) {
       <div><small>الإمام</small>${cell(r, 'imam')}</div>
       <div><small>رقم الإمام</small>${cell(r, 'imam_phone')}</div>
       <div><small>تاريخ الافتتاح</small>${cell(r, 'open_date')}</div>
-      <div class="loc"><small>الموقع</small>${locCell(r)}${dmsText(r.location) ? `<span class="dmsline ltr">${dmsText(r.location)}</span>` : ''}</div>
+      <div class="loc"><small>الموقع</small>${locCell(r)}</div>
     </div>
   </article>`;
 }
@@ -139,6 +139,7 @@ function openForm(row, fromWaitId) {
     }
     return `<div class="fld"><label for="f_${key}">${label}</label><input id="f_${key}" name="${key}" type="${t}" value="${v}"${extra}></div>`;
   }).join('');
+  bindUpper($('#form'));
   $('#form').hidden = false;
   syncModal();
   $('.sbody').scrollTop = 0;
@@ -153,7 +154,11 @@ function closeForm() {
 
 function collect() {
   const o = {};
-  FIELDS.forEach(([key]) => { o[key] = upText(key, ($('#f_' + key).value || '').trim()); });
+  FIELDS.forEach(([key]) => {
+    let v = upText(key, ($('#f_' + key).value || '').trim());
+    if (key === 'location') { const n = normLoc(v); if (n) v = n; }
+    o[key] = v;
+  });
   if (editId) o.id = editId;
   return o;
 }

@@ -87,8 +87,8 @@ object WellsDb {
         val f = localFile(ctx)
         if (!f.exists()) return
         val cols = mapOf(
-            "wells" to listOf("imam", "village", "area", "well_name"),
-            "waitlist" to listOf("village", "area", "imam", "visited_by", "guide_name")
+            "wells" to listOf("imam", "village", "area"),
+            "waitlist" to listOf("village", "area", "imam")
         )
         val db = open(ctx)
         try {
@@ -113,6 +113,79 @@ object WellsDb {
             } catch (e: Exception) { return }
             for ((t, cs) in have) for (c in cs) {
                 db.execSQL("UPDATE $t SET $c = upper($c) WHERE $c IS NOT NULL AND $c <> upper($c)")
+            }
+        } catch (e: Exception) {
+            // مش هنوقف التطبيق
+        } finally {
+            db.close()
+        }
+    }
+
+
+    /** يقرأ الموقع عشري أو درجة/دقيقة/ثانية. */
+    private fun parseLoc(v: String?): Pair<Double, Double>? {
+        val t = (v ?: "").trim()
+        if (t.isEmpty() || t.equals("null", true)) return null
+        Regex("^(-?\\d+(?:\\.\\d+)?)\\s*[, ]\\s*(-?\\d+(?:\\.\\d+)?)$").find(t)?.let { m ->
+            val la = m.groupValues[1].toDoubleOrNull() ?: return null
+            val lo = m.groupValues[2].toDoubleOrNull() ?: return null
+            return if (Math.abs(la) <= 90 && Math.abs(lo) <= 180) Pair(la, lo) else null
+        }
+        val re = Regex("(-?\\d+(?:\\.\\d+)?)\\s*(?:°|deg|d)?\\s*(?:(\\d+(?:\\.\\d+)?)\\s*(?:'|′|m)?\\s*)?(?:(\\d+(?:\\.\\d+)?)\\s*(?:\"|″|s)?\\s*)?([NSEW])",
+            RegexOption.IGNORE_CASE)
+        val ms = re.findAll(t).toList()
+        if (ms.size < 2) return null
+        fun one(m: MatchResult): Double {
+            val d = Math.abs(m.groupValues[1].toDoubleOrNull() ?: return 0.0)
+            val mi = m.groupValues[2].toDoubleOrNull() ?: 0.0
+            val se = m.groupValues[3].toDoubleOrNull() ?: 0.0
+            var x = d + mi / 60.0 + se / 3600.0
+            val h = m.groupValues[4].uppercase()
+            if (h == "S" || h == "W" || m.groupValues[1].startsWith("-")) x = -x
+            return x
+        }
+        val a = one(ms[0]); val b = one(ms[1])
+        val first = ms[0].groupValues[4].uppercase()
+        val la = if (first == "N" || first == "S") a else b
+        val lo = if (first == "N" || first == "S") b else a
+        if (Math.abs(la) > 90 || Math.abs(lo) > 180) return null
+        return Pair(la, lo)
+    }
+
+    /** مرة واحدة: أي إحداثيات متخزنة بدقايق وثواني تتحول لعشري، مع نسخة أمان وتقرير
+     *  بالقيم اللي مش مفهومة (بتتساب زي ما هي). */
+    private fun normalizeLocations(ctx: Context) {
+        val f = localFile(ctx)
+        if (!f.exists()) return
+        val db = open(ctx)
+        try {
+            val todo = ArrayList<Pair<String, Long>>()
+            val unknown = ArrayList<String>()
+            db.rawQuery("SELECT id, well_no, well_name, location FROM wells", null).use { c ->
+                while (c.moveToNext()) {
+                    val loc = c.getString(3) ?: continue
+                    if (loc.trim().isEmpty() || loc.trim().equals("null", true)) continue
+                    val p = parseLoc(loc)
+                    if (p == null) {
+                        unknown.add("بئر " + (c.getString(1) ?: c.getLong(0).toString()) + " — " + (c.getString(2) ?: "") + ": " + loc)
+                        continue
+                    }
+                    val la = Math.round(p.first * 1e6) / 1e6
+                    val lo = Math.round(p.second * 1e6) / 1e6
+                    val newV = la.toString() + ", " + lo.toString()
+                    if (newV != loc.trim()) todo.add(Pair(newV, c.getLong(0)))
+                }
+            }
+            if (todo.isEmpty() && unknown.isEmpty()) return
+            try {
+                val bak = java.io.File(f.parentFile, f.name + ".bak-locations")
+                if (!bak.exists()) f.copyTo(bak, overwrite = true)
+            } catch (e: Exception) { return }
+            for ((newV, id) in todo) db.execSQL("UPDATE wells SET location=? WHERE id=?", arrayOf<Any>(newV, id))
+            if (unknown.isNotEmpty()) {
+                try {
+                    java.io.File(ctx.filesDir, "location-report.txt").writeText(unknown.joinToString("\n"), Charsets.UTF_8)
+                } catch (e: Exception) { /* مش مشكلة */ }
             }
         } catch (e: Exception) {
             // مش هنوقف التطبيق

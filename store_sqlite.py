@@ -60,8 +60,8 @@ def clean_null_text():
 
 
 UPPER_COLS = {
-    "wells": ["imam", "village", "area", "well_name"],
-    "waitlist": ["village", "area", "imam", "visited_by", "guide_name"],
+    "wells": ["imam", "village", "area"],
+    "waitlist": ["village", "area", "imam"],
 }
 
 
@@ -98,10 +98,86 @@ def upper_names():
 
 def _upper_val(field, v):
     """أسماء الأعلام تتحول كابيتال وقت الاسترجاع كمان (العربي مش بيتأثر)."""
-    if isinstance(v, str) and field in ("imam", "village", "area", "well_name", "visited_by", "guide_name"):
+    if isinstance(v, str) and field in ("imam", "village", "area"):
         return v.upper()
     return v
 
+
+
+
+def _parse_loc(v):
+    """يقرأ الموقع عشري أو درجة/دقيقة/ثانية ويرجّع (lat, lng) أو None."""
+    import re as _re
+    t = "" if v is None else str(v).strip()
+    if not t or t.lower() == "null":
+        return None
+    m = _re.match(r"^(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)$", t)
+    if m:
+        la, lo = float(m.group(1)), float(m.group(2))
+        if abs(la) <= 90 and abs(lo) <= 180:
+            return (la, lo)
+        return None
+    pat = _re.compile(r"(-?\d+(?:\.\d+)?)\s*(?:°|deg|d)?\s*(?:(\d+(?:\.\d+)?)\s*(?:'|′|m)?\s*)?"
+                      r"(?:(\d+(?:\.\d+)?)\s*(?:\"|″|s)?\s*)?([NSEW])", _re.I)
+    parts = pat.findall(t)
+    if len(parts) < 2:
+        return None
+
+    def one(x):
+        val = abs(float(x[0])) + (float(x[1] or 0) / 60) + (float(x[2] or 0) / 3600)
+        if x[3].upper() in ("S", "W"):
+            return -val
+        if float(x[0]) < 0:
+            return -val
+        return val
+
+    a, b = one(parts[0]), one(parts[1])
+    la, lo = (a, b) if parts[0][3].upper() in ("N", "S") else (b, a)
+    if abs(la) > 90 or abs(lo) > 180:
+        return None
+    return (la, lo)
+
+
+def normalize_locations():
+    """مرة واحدة: أي إحداثيات متخزنة بدقايق وثواني تتحول لعشري، مع نسخة أمان وتقرير
+    بالقيم اللي مش مفهومة (بتتساب زي ما هي)."""
+    if not os.path.exists(DB_PATH):
+        return {"changed": 0, "unknown": []}
+    con = sqlite3.connect(DB_PATH)
+    try:
+        rows = con.execute("select id, well_no, well_name, location from wells").fetchall()
+        todo, unknown = [], []
+        for wid, no, name, loc in rows:
+            if loc is None or str(loc).strip() == "" or str(loc).strip().lower() == "null":
+                continue
+            pt = _parse_loc(loc)
+            if pt is None:
+                unknown.append("بئر %s — %s: %s" % (no or wid, name or "", loc))
+                continue
+            new = "%s, %s" % (round(pt[0], 6), round(pt[1], 6))
+            if new != str(loc).strip():
+                todo.append((new, wid))
+        if not todo and not unknown:
+            return {"changed": 0, "unknown": []}
+        bak = DB_PATH + ".bak-locations-" + dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+        try:
+            shutil.copy2(DB_PATH, bak)
+        except OSError:
+            return {"changed": 0, "unknown": []}
+        for new, wid in todo:
+            con.execute("update wells set location=? where id=?", (new, wid))
+        con.commit()
+        if unknown:
+            rep = os.path.join(os.path.dirname(DB_PATH), "location-report-" +
+                               dt.datetime.now().strftime("%Y%m%d-%H%M%S") + ".txt")
+            try:
+                with open(rep, "w", encoding="utf-8") as fh:
+                    fh.write("\n".join(unknown))
+            except OSError:
+                pass
+        return {"changed": len(todo), "unknown": unknown}
+    finally:
+        con.close()
 
 def _no_null(v):
     """أي قيمة جاية من نسخة احتياطية: النص "null" بيتحول لفاضي."""
@@ -123,6 +199,7 @@ _seed_if_missing()
 try:
     clean_null_text()
     upper_names()
+    normalize_locations()
 except Exception:
     pass
 

@@ -192,7 +192,7 @@ th{font-size:12px}
   </div>
   </div></div>
   <div class="tw"><table><thead><tr id="head"></tr></thead><tbody id="body"></tbody></table><div id="none" class="empty" hidden>لا توجد نتائج</div></div>
-<div class="verline">النسخة 11 — 11/12/2026</div>
+<div class="verline">النسخة 12 — 12/12/2026</div>
 </main>
 
 <dialog id="card"><div>
@@ -254,29 +254,18 @@ let rows = [], sortKey = null, sortDir = 1, editId = null, waitId = null;
 const $ = s => document.querySelector(s);
 const isNullText = v => typeof v === 'string' && v.trim().toLowerCase() === 'null';
 
-/* عشرية -> درجة/دقيقة/ثانية للعرض بس (التخزين بيفضل عشري).
-   مثال: -4.891124, 35.86866 -> 4°53'28.0"S 35°52'07.2"E
-   بنقرّب للثانية العشرية، ولو وصلت 60 بننقل للدقيقة (ومنين للدرجة). */
-function toDms(lat, lng) {
-  if (!isFinite(lat) || !isFinite(lng)) return '';
-  const one = (v, pos, neg) => {
-    const sign = v < 0 ? neg : pos;
-    let a = Math.abs(v);
-    let d = Math.floor(a);
-    let rem = (a - d) * 60;
-    let m = Math.floor(rem);
-    let s = Math.round((rem - m) * 60 * 10) / 10;
-    if (s >= 60) { s -= 60; m += 1; }
-    if (m >= 60) { m -= 60; d += 1; }
-    return d + '\u00b0' + String(m).padStart(2, '0') + "'" + String(s.toFixed(1)).padStart(4, '0') + '"' + sign;
+
+/* الموقع المخزّن بيبقى عشري دايماً: «6.173, 35.741» */
+function normLoc(v) {
+  const p = parseLoc(v);
+  if (!p) return null;
+  const n = x => {
+    const r = Math.round(x * 1e6) / 1e6;
+    return String(r);
   };
-  return one(lat, 'N', 'S') + ' ' + one(lng, 'E', 'W');
+  return n(p.lat) + ', ' + n(p.lng);
 }
-/* الإحداثيات من نص الخانة، لو كانت رقمية أو درجة/دقيقة/ثانية */
-function dmsText(v) {
-  const p = (typeof dms === 'function') ? dms(v) : null;
-  return p ? toDms(p.lat, p.lng) : '';
-}
+
 
 const esc = s => String((s === null || s === undefined || isNullText(s)) ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const status = r => r.open_date ? 'ok' : (r.start_date ? 'dr' : 'no');
@@ -284,10 +273,20 @@ const SLABEL = {ok:'مفتوح', dr:'قيد الحفر', no:'لم يبدأ'};
 
 
 /* أسماء الأعلام بتتحول كابيتال وقت الحفظ (عربي مش بيتأثر) */
-const UP_KEYS = ['imam', 'village', 'area', 'well_name', 'visited_by', 'guide_name'];
+const UP_KEYS = ['imam', 'village', 'area'];
 function upText(k, v) {
   if (UP_KEYS.indexOf(k) < 0) return v;
   return String(v == null ? '' : v).toUpperCase();
+}
+function bindUpper(scope){
+  (scope||document).querySelectorAll('input').forEach(el=>{
+    const k=el.name; if(UP_KEYS.indexOf(k)<0 || el.dataset.upBound) return;
+    el.dataset.upBound='1';
+    el.addEventListener('input',()=>{
+      const a=el.selectionStart,b=el.selectionEnd,u=el.value.toUpperCase();
+      if(u!==el.value){el.value=u; try{el.setSelectionRange(a,b)}catch(e){}}
+    });
+  });
 }
 function upRow(o) {
   const out = Object.assign({}, o);
@@ -317,7 +316,7 @@ function fmtDate(v){
   return m ? (m[3]+'/'+m[2]+'/'+m[1]+m[4]) : s;
 }
 function cell(r,k){
-  const v=r[k]; if(v==null||v==='') return '<span style="color:var(--mute)">—</span>';
+  const v=upText(k, r[k]); if(v==null||v==='') return '<span style="color:var(--mute)">—</span>';
   if(k==='location'){const p=dms(v); return p?`<a class="ltr" target="_blank" href="https://www.google.com/maps?q=${p.lat},${p.lng}">${esc(v)}</a>`:esc(v)}
   if(k.includes('phone')) return `<a class="ltr" href="tel:${esc(v)}">${esc(v)}</a>`;
   if(k==='depth') return esc(v)+' م';
@@ -359,6 +358,7 @@ function openForm(r,pre){
   $('#fields').innerHTML=FIELDS.map(f=>f.key==='notes'
     ? `<label>${f.label}<textarea name="notes" rows="3" style="width:100%">${esc(src?src[f.key]:'')}</textarea></label>`
     : `<label>${f.label}<input name="${f.key}" type="${f.type==='number'?'number':f.type}" ${f.type==='number'?'step="any"':''} value="${esc(src?src[f.key]:'')}" ${/phone|well_no|location/.test(f.key)?'dir="ltr" style="text-align:right"':''}></label>`).join('');
+  bindUpper($('#f'));
   $('#dlg').showModal();
 }
 const undoStack=[];
@@ -369,6 +369,7 @@ const strip=r=>{const o={};FIELDS.forEach(f=>o[f.key]=r[f.key]);return o};
 $('#f').addEventListener('submit',async e=>{
   if(e.submitter.value!=='ok') return;
   const body=upRow(Object.fromEntries(new FormData($('#f'))));
+  if(body.location){ const n=normLoc(body.location); if(n) body.location=n; }
   if(editId){
     const prev=strip(rows.find(r=>r.id==editId)), id=editId;
     await J('PUT','/api/wells/'+id,body);
@@ -462,9 +463,7 @@ function showCard(id){
   $('#ct').textContent=r.well_name||'(بدون اسم)';
   $('#cb').innerHTML=`<span class="badge b-${status(r)}">${SLABEL[status(r)]}</span>`;
   $('#cs').innerHTML='';
-  $('#ck').innerHTML=FIELDS.filter(f=>f.key!=='well_name').map(f=>f.key==='location'
-    ? `<div><small>${f.label}</small>${cell(r,f.key)}${dmsText(r.location)?`<div class="dmsline ltr">${dmsText(r.location)}</div>`:''}</div>`
-    : f.key==='notes'
+  $('#ck').innerHTML=FIELDS.filter(f=>f.key!=='well_name').map(f=>f.key==='notes'
     ? `<div style="grid-column:1/-1"><small>${f.label}</small><textarea id="cn" rows="3" style="width:100%;white-space:pre-line">${esc(r.notes||'')}</textarea><button class="primary" id="cns" style="margin-top:6px">حفظ الملاحظات</button></div>`
     : `<div><small>${f.label}</small>${cell(r,f.key)}</div>`).join('');
   $('#card').showModal();

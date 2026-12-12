@@ -76,32 +76,9 @@ document.addEventListener('click', e => {
   if (soon) { toast(soon.dataset.soon + ' — في المرحلة القادمة'); }
 });
 
-/* عشرية -> درجة/دقيقة/ثانية للعرض بس (التخزين بيفضل عشري).
-   مثال: -4.891124, 35.86866 -> 4°53'28.0"S 35°52'07.2"E
-   بنقرّب للثانية العشرية، ولو وصلت 60 بننقل للدقيقة (ومنين للدرجة). */
-function toDms(lat, lng) {
-  if (!isFinite(lat) || !isFinite(lng)) return '';
-  const one = (v, pos, neg) => {
-    const sign = v < 0 ? neg : pos;
-    let a = Math.abs(v);
-    let d = Math.floor(a);
-    let rem = (a - d) * 60;
-    let m = Math.floor(rem);
-    let s = Math.round((rem - m) * 60 * 10) / 10;
-    if (s >= 60) { s -= 60; m += 1; }
-    if (m >= 60) { m -= 60; d += 1; }
-    return d + '\u00b0' + String(m).padStart(2, '0') + "'" + String(s.toFixed(1)).padStart(4, '0') + '"' + sign;
-  };
-  return one(lat, 'N', 'S') + ' ' + one(lng, 'E', 'W');
-}
-/* الإحداثيات من نص الخانة، لو كانت رقمية أو درجة/دقيقة/ثانية */
-function dmsText(v) {
-  const p = (typeof dms === 'function') ? dms(v) : null;
-  return p ? toDms(p.lat, p.lng) : '';
-}
 
 /* أسماء الأعلام بتتحول كابيتال وقت الحفظ (عربي مش بيتأثر) */
-const UP_KEYS = ['imam', 'village', 'area', 'well_name', 'visited_by', 'guide_name'];
+const UP_KEYS = ['imam', 'village', 'area'];
 function upText(k, v) {
   if (UP_KEYS.indexOf(k) < 0) return v;
   return String(v == null ? '' : v).toUpperCase();
@@ -110,4 +87,64 @@ function upRow(o) {
   const out = Object.assign({}, o);
   UP_KEYS.forEach(k => { if (k in out) out[k] = upText(k, out[k]); });
   return out;
+}
+
+/* كابيتال لحظي وانت بتكتب في خانات الأسماء (بتحافظ على مكان المؤشر) */
+function bindUpper(scope) {
+  const root = scope || document;
+  UP_KEYS.forEach(k => {
+    root.querySelectorAll('[data-up="' + k + '"], #f_' + k + ', #wl_' + k).forEach(el => {
+      if (el.dataset.upBound) return;
+      el.dataset.upBound = '1';
+      el.addEventListener('input', () => {
+        const start = el.selectionStart, end = el.selectionEnd;
+        const up = el.value.toUpperCase();
+        if (up !== el.value) {
+          el.value = up;
+          try { el.setSelectionRange(start, end); } catch (e) { /* مش مشكلة */ }
+        }
+      });
+    });
+  });
+}
+
+/* قراءة الموقع بأي صيغة: عشري «6.1730, 35.7410» أو دقايق وثواني
+   «6°10'22.8"N 35°44'27.6"E» أو «6 10 22.8 S 35 44 27.6 E» أو بعلامة سالبة. */
+function parseLoc(s) {
+  const t = String(s == null ? '' : s).trim();
+  if (!t || t.toLowerCase() === 'null') return null;
+  // 1) عشري: رقمين مفصولين بفاصلة أو مسافة
+  let m = t.match(/^(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)$/);
+  if (m) {
+    const la = parseFloat(m[1]), lo = parseFloat(m[2]);
+    if (isFinite(la) && isFinite(lo) && Math.abs(la) <= 90 && Math.abs(lo) <= 180) return {lat: la, lng: lo};
+    return null;
+  }
+  // 2) درجة/دقيقة/ثانية مع حرف الاتجاه
+  const re = /(-?\d+(?:\.\d+)?)\s*(?:°|deg|d)?\s*(?:(\d+(?:\.\d+)?)\s*(?:'|′|m)?\s*)?(?:(\d+(?:\.\d+)?)\s*(?:"|″|s)?\s*)?([NSEW])/gi;
+  const parts = [...t.matchAll(re)];
+  if (parts.length < 2) return null;
+  const one = x => {
+    let v = Math.abs(parseFloat(x[1])) + (parseFloat(x[2] || '0') / 60) + (parseFloat(x[3] || '0') / 3600);
+    const h = x[4].toUpperCase();
+    if (h === 'S' || h === 'W') v = -v;
+    else if (parseFloat(x[1]) < 0) v = -v;   // سالب مع N/E يبقى سالب برضه
+    return v;
+  };
+  const a = one(parts[0]), b = one(parts[1]);
+  const la = parts[0][4].toUpperCase() === 'N' || parts[0][4].toUpperCase() === 'S' ? a : b;
+  const lo = parts[0][4].toUpperCase() === 'N' || parts[0][4].toUpperCase() === 'S' ? b : a;
+  if (Math.abs(la) > 90 || Math.abs(lo) > 180) return null;
+  return {lat: la, lng: lo};
+}
+
+/* الموقع المخزّن بيبقى عشري دايماً: «6.173, 35.741» */
+function normLoc(v) {
+  const p = parseLoc(v);
+  if (!p) return null;
+  const n = x => {
+    const r = Math.round(x * 1e6) / 1e6;
+    return String(r);
+  };
+  return n(p.lat) + ', ' + n(p.lng);
 }

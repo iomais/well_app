@@ -102,12 +102,22 @@ async function load(){
     return `<tr class="${done?'done':''}"><td class="c">${r.priority!=null?`<span class="pr">${r.priority}</span>`:dash}</td><td><b>${esc(r.village)}</b></td><td>${v(r.area)}</td><td>${r.visit_date?`<span class="ltr">${esc(fmtDate(r.visit_date))}</span>`:dash}</td><td>${v(r.visited_by)}</td><td>${v(r.guide_name)}</td><td>${ph(r.guide_phone)}</td><td class="n">${v(r.notes)}</td><td class="c">${done?`<span class="badge" title="${esc(r.converted_at)}">اتحولت${r.well_name?' - '+esc(r.well_name):''}</span>`:`<a class="btn primary" href="/?from_wait=${r.id}">بدء العمل</a>`}</td></tr>`}).join('')}
 $('#f').addEventListener('submit',async e=>{e.preventDefault();
   const body=Object.fromEntries(new FormData($('#f')));
-  ['village','area','imam','visited_by','guide_name'].forEach(k=>{ if(body[k]) body[k]=String(body[k]).toUpperCase() });
+  ['village','area','imam'].forEach(k=>{ if(body[k]) body[k]=String(body[k]).toUpperCase() });
   const r=await fetch('/api/waitlist',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   const j=await r.json().catch(()=>({}));
   if(!r.ok){msg(j.error||'خطأ',false);return}
   $('#f').reset();msg('اتضافت للقائمة');load()});
 load();
+
+// كابيتال لحظي في خانات الأسماء
+const UPK = ['village','area','imam'];
+document.querySelectorAll('#f input').forEach(el=>{
+  if(!UPK.includes(el.name)) return;
+  el.addEventListener('input',()=>{
+    const a=el.selectionStart,b=el.selectionEnd,u=el.value.toUpperCase();
+    if(u!==el.value){el.value=u; try{el.setSelectionRange(a,b)}catch(e){}}
+  });
+});
 </script>
 </body>
 </html>

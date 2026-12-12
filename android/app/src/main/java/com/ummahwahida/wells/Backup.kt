@@ -213,7 +213,7 @@ object Backup {
     }
 
     /** أعمدة أسماء الأعلام: بتتحول كابيتال وقت الاسترجاع (العربي مش بيتأثر). */
-    private val UP_COLS = setOf("imam", "village", "area", "well_name", "visited_by", "guide_name")
+    private val UP_COLS = setOf("imam", "village", "area")
 
     private fun tableColumns(d: SQLiteDatabase): Map<String, List<String>> {
         val out = HashMap<String, List<String>>()
