@@ -56,11 +56,19 @@ function dms(s) { // 4°53'28.1"S 35°52'07.2"E  أو  -4.891124, 35.86866  -> {
   return null;
 }
 
+/* صيغة موحّدة للموقع في كل حاجة: رقم عشري «-4.891124, 35.86866» */
+function locText(v) {
+  const p = dms(v);
+  if (!p) return String(v == null ? '' : v).trim();
+  const n = x => String(Math.round(x * 1e6) / 1e6);
+  return n(p.lat) + ', ' + n(p.lng);
+}
+
 function locCell(r) {
   const v = r.location;
   if (blank(v)) return '<span class="muted">—</span>';
   const p = dms(v);
-  if (p) return `<a class="ltr" href="https://www.google.com/maps?q=${p.lat},${p.lng}">${esc(v)}</a>`;
+  if (p) return `<a class="ltr" href="https://www.google.com/maps?q=${p.lat},${p.lng}">${esc(locText(v))}</a>`;
   if (/^https?:\/\//i.test(String(v).trim())) return `<a class="ltr" href="${esc(String(v).trim())}">${esc(v)}</a>`;
   return `<b>${esc(v)}</b>`;
 }
@@ -236,10 +244,11 @@ function printHTML(list) {
   };
   const body = list.map((r, i) => '<tr><td class="c nw">' + (i + 1) + '</td>'
     + cell(r.well_name) + '<td class="c nw" dir="ltr">' + esc(String(r.well_no || '').trim() || '—') + '</td>'
+    + cell(r.village) + cell(r.area)
     + cell(r.imam) + '<td class="c nw ph" dir="ltr">' + esc(String(r.imam_phone || '').trim() || '—') + '</td>'
-    + cell(r.location, 'long') + '</tr>').join('');
+    + cell(locText(r.location), 'long') + '</tr>').join('');
   return '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>آبار مؤسسة أمة واحدة</title><style>'
-    + '@page{size:A4 portrait;margin:6mm 6mm}'
+    + '@page{size:A4 portrait;margin:6mm 5mm}'
     + '*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}'
     + 'body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;color:#111;background:#fff;margin:0}'
     + '.phead{text-align:center;margin:0 0 1.2mm}'
@@ -255,12 +264,11 @@ function printHTML(list) {
     + 'td.en{text-align:left;direction:ltr}'
     + 'td.c{text-align:center}'
     + '.nw{width:1%;white-space:nowrap}'
-    + 'td.ph{min-width:31mm}'
-    + 'td.long{overflow-wrap:anywhere}'
+    + 'td.long{white-space:nowrap;font-size:7pt}'
     + '</style></head><body>'
     + '<div class="phead"><h1>آبار مؤسسة أمة واحدة</h1><div class="sub">كوندوا، دودوما</div>'
     + '<div class="pmeta"><span>التاريخ: ' + date + '</span><span>عدد الآبار: ' + list.length + '</span></div></div>'
-    + '<table><thead><tr><th>م</th><th>اسم البئر</th><th>رقم البئر</th><th>اسم الإمام</th><th>رقم الإمام</th><th>موقع البئر</th></tr></thead>'
+    + '<table><thead><tr><th>م</th><th>اسم البئر</th><th>رقم البئر</th><th>اسم القرية</th><th>اسم الحي</th><th>اسم الإمام</th><th>رقم الإمام</th><th>موقع البئر</th></tr></thead>'
     + '<tbody>' + body + '</tbody></table></body></html>';
 }
 
