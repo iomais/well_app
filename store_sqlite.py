@@ -1255,9 +1255,11 @@ def sync_push(rows, batch=None, app_log=None):
                         for f in list(doc.keys()):
                             s_t = str(srv_ft.get(f) or "").strip()
                             p_t = str(ph_ft.get(f) or "").strip()
-                            # الكمبيوتر بيكسب لو عنده وقت والتليفون مالوش وقت،
-                            # أو لو وقته أحدث. غير كده الخانة بتتطبق عادي.
-                            if not (s_t and (not p_t or s_t > p_t)):
+                            # وقت البذرة (أو الفاضي) مش دليل: بنرجع للقاعدة القديمة
+                            # (قيمة التليفون تفضل) لما مفيش وقت حقيقي على الطرفين.
+                            real_s = bool(s_t) and s_t != SEED_FTIME
+                            real_p = bool(p_t) and p_t != SEED_FTIME
+                            if not (real_s and (not real_p or s_t > p_t)):
                                 continue
                             if _canon(cur.get(f)) == _canon(doc.get(f)):
                                 del doc[f]

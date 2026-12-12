@@ -186,8 +186,26 @@ function computeFills(local, remote, protect) {
         if (isBlank(r[f])) continue;                 // ممنوع نمسح قيمة على التليفون
         const same = canon(r[f]) === canon(L[f]);
         const rT = ftOf(r, f), lT = ftOf(L, f);
+        const SEED_T = '2026-01-01T00:00:00';
+        const realR = !!rT && rT !== SEED_T, realL = !!lT && lT !== SEED_T;
         if (same) continue;
-        if (rT && lT && rT > lT) {
+        if (!realR && !realL) {          // مفيش وقت حقيقي: القاعدة القديمة
+          if (prot.has(r.n)) continue;
+          if (isBlank(L[f])) {
+            row[f] = r[f];
+            any = true;
+            logs.push({coll: c, title: rowTitle(c, L), field: FIELD_LABELS[f] || f,
+              old: '', new: String(r[f]), direction: 'down', status: 'ok', reason: ''});
+          } else {
+            hasConflict = true;
+            keep[f] = L[f];
+            logs.push({coll: c, title: rowTitle(c, L), field: FIELD_LABELS[f] || f,
+              old: String(L[f]), new: String(L[f]), direction: 'up', status: 'ok', conflict: true,
+              reason: 'تعارض — قيمة الكمبيوتر كانت: ' + iso(r[f])});
+          }
+          continue;
+        }
+        if (realR && realL && rT > lT) {
           // الكمبيوتر أحدث في الخانة دي
           row[f] = r[f];
           any = true;
@@ -198,7 +216,7 @@ function computeFills(local, remote, protect) {
           });
           continue;
         }
-        if (rT && lT && lT > rT) {
+        if (realR && realL && lT > rT) {
           // التليفون أحدث في الخانة دي: بنرفعها
           up[f] = L[f];
           anyUp = true;
@@ -209,7 +227,7 @@ function computeFills(local, remote, protect) {
           });
           continue;
         }
-        if (rT && !lT) {                             // الكمبيوتر عنده وقت والتليفون لأ
+        if (realR && !realL) {
           row[f] = r[f];
           any = true;
           logs.push({
@@ -219,7 +237,8 @@ function computeFills(local, remote, protect) {
           });
           continue;
         }
-        if (!rT && lT) { up[f] = L[f]; anyUp = true; continue; }
+        if (!realR && realL) { up[f] = L[f]; anyUp = true; continue; }
+        continue;   // الكمبيوتر عنده وقت حقيقي والتليفون لأ: بنسيب اللي عندنا زي ما هو
         // مفيش أوقات على الطرفين: القاعدة القديمة (الفاضي بيتملى، والقيمة مش بتتغطى)
         if (prot.has(r.n)) continue;
         if (isBlank(L[f])) {
@@ -509,7 +528,10 @@ async function syncNow() {
     const {fills, logs: fillLogs, conflicts, push: fieldPush} = computeFills(local, remote, protectRows(changes));
     const fillCount = Object.keys(fills).reduce((a, k) => a + fills[k].length, 0);
     if (fillCount) {
-      checkBridge(call('syncFill', JSON.stringify(fills)), 'تعبئة الحقول الفارغة');
+      // syncSet بيستبدل الخانات اللي وقت السيرفر أحدث فيها، وsyncFill بيملأ الفاضي بس
+      let fn = 'syncFill';
+      try { if (bridge() && typeof bridge().syncSet === 'function') fn = 'syncSet'; } catch (e) { /* الأقدم */ }
+      checkBridge(call(fn, JSON.stringify(fills)), 'تطبيق خانات الكمبيوتر');
     }
 
     // 2-ج) التعارض: قيمة التليفون هي اللي بتفضل، وبترجع تتبعت للسيرفر بعد السحب

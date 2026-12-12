@@ -165,6 +165,9 @@ class MainActivity : Activity() {
         fun syncFill(json: String): String = safe { Sync.fill(this@MainActivity, json) }
 
         @JavascriptInterface
+        fun syncSet(json: String): String = safe { WellsDb.setFields(this@MainActivity, json) }
+
+        @JavascriptInterface
         fun syncLog(json: String): String = safe { Sync.logAdd(this@MainActivity, json) }
 
         @JavascriptInterface
