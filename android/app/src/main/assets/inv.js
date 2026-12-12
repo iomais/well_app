@@ -41,7 +41,7 @@ function renderStock() {
       <span><small>الرصيد الحالي</small><b class="ltr">${fmt(it.stock)}</b></span>
       <span><small>يكفي لعدد</small><b>${it.enough}</b></span>
     </div>
-    <div class="ic-foot"><button type="button" class="btn tiny" data-price="${it.id}">تعديل السعر</button></div>
+    <div class="ic-foot"><button type="button" class="btn tiny" data-price="${it.id}">تعديل السعر</button><button type="button" class="btn tiny" data-delinv="${it.id}" style="color:#a11">حذف الصنف</button></div>
   </article>`).join('');
 }
 
@@ -259,6 +259,18 @@ $$('#invtabs .tab').forEach(b => b.addEventListener('click', () => {
 }));
 
 $('#istock').addEventListener('click', e => {
+  const del = e.target.closest('[data-delinv]');
+  if (del) {
+    const it = INV.items.find(x => String(x.id) === del.dataset.delinv) || {};
+    ask('حذف صنف', 'هيتم حذف «' + esc(it.name_ar || 'الصنف') + '» من المخزن، وهينتشر الحذف للكمبيوتر في المزامنة الجاية. متأكد؟', 'حذف', function () {
+      try {
+        call('deleteRow', JSON.stringify({coll: 'inventory', n: Number(it.id)}));
+        loadInv();
+        toast('تم الحذف — هينتشر مع المزامنة');
+      } catch (err) { toast('تعذّر الحذف: ' + (err.message || err)); }
+    });
+    return;
+  }
   const b = e.target.closest('[data-price]');
   if (b) editPrice(b.dataset.price);
 });

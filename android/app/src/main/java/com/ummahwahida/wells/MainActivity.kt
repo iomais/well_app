@@ -150,6 +150,12 @@ class MainActivity : Activity() {
         fun syncSnapshot(): String = safe { Sync.snapshot(this@MainActivity) }
 
         @JavascriptInterface
+        fun deleteRow(json: String): String = safe { WellsDb.deleteRow(this@MainActivity, json) }
+
+        @JavascriptInterface
+        fun deletedDone(json: String): String = safe { WellsDb.deletedDone(this@MainActivity, json) }
+
+        @JavascriptInterface
         fun syncApply(json: String): String = safe { Sync.apply(this@MainActivity, json) }
 
         @JavascriptInterface

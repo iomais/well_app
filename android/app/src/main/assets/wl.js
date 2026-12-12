@@ -46,7 +46,7 @@ function wlCard(r) {
       <span class="full"><small>هاتف المرشد</small><b>${ph(r.guide_phone)}</b></span>
       ${r.notes ? `<span class="full"><small>ملاحظات</small><b>${esc(r.notes)}</b></span>` : ''}
     </div>
-    ${done ? '' : `<div class="wl-foot"><button type="button" class="btn primary" data-start="${esc(r.id)}">بدء العمل</button></div>`}
+    ${done ? '' : `<div class="wl-foot"><button type="button" class="btn primary" data-start="${esc(r.id)}">بدء العمل</button><button type="button" class="btn" data-delwl="${esc(r.id)}" style="color:#a11">حذف</button></div>`}
   </article>`;
 }
 
@@ -85,6 +85,19 @@ $('#nav-wl').addEventListener('click', () => {
 });
 
 $('#wllist').addEventListener('click', e => {
+  const del = e.target.closest('[data-delwl]');
+  if (del) {
+    const rr = WROWS.find(x => String(x.id) === del.dataset.delwl);
+    if (!rr) return;
+    ask('حذف', 'هيتم حذف صف «' + esc(rr.village || 'قرية') + '» من قائمة الانتظار، وهينتشر الحذف للكمبيوتر في المزامنة الجاية. متأكد؟', 'حذف', function () {
+      try {
+        call('deleteRow', JSON.stringify({coll: 'waitlist', n: Number(rr.id)}));
+        refreshWaitlist();
+        toast('تم الحذف — هينتشر مع المزامنة');
+      } catch (err) { toast('تعذّر الحذف: ' + (err.message || err)); }
+    });
+    return;
+  }
   const b = e.target.closest('[data-start]');
   if (!b) return;
   const r = WROWS.find(x => String(x.id) === b.dataset.start);

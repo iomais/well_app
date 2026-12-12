@@ -213,7 +213,7 @@ COLLECTIONS = [WELLS, WAIT, INV, PUR, ISS]
 WELL_FIELDS = ["imam", "village", "area", "well_name", "well_no", "imam_phone", "location",
                "cycle", "start_date", "open_date", "depth", "last_visit", "deputy_phone",
                "mayor_phone", "notes"]
-WAIT_FIELDS = ["village", "area", "visit_date", "visited_by", "imam", "imam_phone",
+WAIT_FIELDS = ["village", "area", "visit_date", "visited_by", "guide_name", "imam", "imam_phone",
                "guide_phone", "priority", "notes", "well_id", "converted_at"]
 INV_FIELDS = ["name_ar", "name_en", "unit", "qty_per_well", "price", "stock"]
 
@@ -241,7 +241,41 @@ CREATE TABLE IF NOT EXISTS sync_log (
 """
 
 
+def _now_iso():
+    """وقت التعديل بصيغة ISO بتوقيت UTC (نفس توقيت التطبيق، فيقارن نصيًا صح)."""
+    return dt.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%S")
+
+
+_MIGRATED = False
+
+
+def _migrate_columns():
+    """يضيف أعمدة الحذف الناعم ووقت التعديل واسم المرشد لو ناقصة (مرة واحدة)."""
+    global _MIGRATED
+    if _MIGRATED:
+        return
+    con = sqlite3.connect(DB_PATH, timeout=15)
+    try:
+        for coll in SYNC_FIELDS:
+            t = TABLE[coll]
+            cols = [r[1] for r in con.execute("PRAGMA table_info(%s)" % t)]
+            if not cols:
+                continue
+            for name, ddl in (("deleted", "INTEGER NOT NULL DEFAULT 0"),
+                              ("deleted_at", "TEXT"),
+                              ("updated_at", "TEXT")):
+                if name not in cols:
+                    con.execute("ALTER TABLE %s ADD COLUMN %s %s" % (t, name, ddl))
+            if coll == WAIT and "guide_name" not in cols:
+                con.execute("ALTER TABLE waitlist ADD COLUMN guide_name TEXT")
+        con.commit()
+        _MIGRATED = True
+    finally:
+        con.close()
+
+
 def _con():
+    _migrate_columns()
     con = sqlite3.connect(DB_PATH, timeout=15)
     con.row_factory = sqlite3.Row
     try:
@@ -456,9 +490,10 @@ def _clean_out(d):
 
 # ===================== الآبار =====================
 
-def wells():
+def wells(include_deleted=False):
+    sql = "select * from wells" + ("" if include_deleted else " where ifnull(deleted,0)=0") + " order by id"
     out = []
-    for r in _rows("select * from wells order by id"):
+    for r in _rows(sql):
         r["id"] = int(r["id"])
         out.append(r)
     return out
@@ -507,7 +542,10 @@ def save_well(uid, vals):
 
 
 def delete_well(uid):
-    _write("delete from wells where id=?", (_num(uid),))
+    """حذف ناعم: الصف بيفضل بشاهد حذف عشان الحذف ينتشر للمزامنة (التليفون يمسحه)."""
+    now = _now_iso()
+    _write("update wells set deleted=1, deleted_at=?, updated_at=? where id=?",
+           (now, now, _num(uid)))
 
 
 def well_index():
@@ -534,8 +572,8 @@ def find_any(coll, n):
 
 # ===================== قائمة الانتظار =====================
 
-def waitlist():
-    rows = _rows("select * from waitlist")
+def waitlist(include_deleted=False):
+    rows = _rows("select * from waitlist" + ("" if include_deleted else " where ifnull(deleted,0)=0"))
     idx = well_index()
     out = []
     for r in rows:
@@ -594,9 +632,10 @@ def wait_unconvert(n):
 
 # ===================== المخزن =====================
 
-def items():
+def items(include_deleted=False):
+    sql = "select * from inv_items" + ("" if include_deleted else " where ifnull(deleted,0)=0") + " order by id"
     out = []
-    for r in _rows("select * from inv_items order by id"):
+    for r in _rows(sql):
         r["id"] = int(r["id"])
         out.append(r)
     return out
@@ -690,18 +729,20 @@ def issue(well_n, contractor, lines):
     return iid, org_cost
 
 
-def purchases():
+def purchases(include_deleted=False):
+    sql = "select * from inv_purchases" + ("" if include_deleted else " where ifnull(deleted,0)=0") + " order by id desc"
     out = []
-    for r in _rows("select * from inv_purchases order by id desc"):
+    for r in _rows(sql):
         r["id"] = int(r["id"])
         r["items"] = _purchase_items(r["id"])
         out.append(r)
     return out
 
 
-def issues():
+def issues(include_deleted=False):
+    sql = "select * from inv_issues" + ("" if include_deleted else " where ifnull(deleted,0)=0") + " order by id"
     out = []
-    for r in _rows("select * from inv_issues order by id"):
+    for r in _rows(sql):
         r["id"] = int(r["id"])
         r["items"] = _issue_items(r["id"])
         out.append(r)
@@ -831,6 +872,7 @@ def _canon(v):
 
 def _row_hash(coll, row):
     data = {f: _canon(row.get(f)) for f in SYNC_FIELDS.get(coll, []) if f in row}
+    data["_deleted"] = 1 if int(row.get("deleted") or 0) else 0
     if coll in (PUR, ISS):
         data["items"] = _canon(row.get("items") or [])
     return hashlib.sha1(json.dumps(data, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
@@ -838,16 +880,16 @@ def _row_hash(coll, row):
 
 def _current_row(coll, n):
     if coll == PUR:
-        rows = [r for r in purchases() if int(r["id"]) == int(n)]
+        rows = [r for r in purchases(True) if int(r["id"]) == int(n)]
         return rows[0] if rows else None
     if coll == ISS:
-        rows = [r for r in issues() if int(r["id"]) == int(n)]
+        rows = [r for r in issues(True) if int(r["id"]) == int(n)]
         return rows[0] if rows else None
     if coll == WAIT:
-        rows = [r for r in waitlist() if int(r["id"]) == int(n)]
+        rows = [r for r in waitlist(True) if int(r["id"]) == int(n)]
         return rows[0] if rows else None
     if coll == INV:
-        rows = [r for r in items() if int(r["id"]) == int(n)]
+        rows = [r for r in items(True) if int(r["id"]) == int(n)]
         return rows[0] if rows else None
     return well(_uid(WELLS, n))
 
@@ -864,15 +906,15 @@ def sync_pull():
     out = {}
     for coll, fields in SYNC_FIELDS.items():
         if coll == PUR:
-            base = purchases()
+            base = purchases(True)
         elif coll == ISS:
-            base = issues()
+            base = issues(True)
         elif coll == WAIT:
-            base = waitlist()
+            base = waitlist(True)
         elif coll == INV:
-            base = items()
+            base = items(True)
         else:
-            base = wells()
+            base = wells(True)
         rows = []
         for r in base:
             row = {"n": int(r["id"])}
@@ -881,6 +923,11 @@ def sync_pull():
                     row[f] = r[f]
             if coll in (PUR, ISS):
                 row["items"] = r.get("items") or []
+            # الحذف الناعم بيتبعت مع الصف عشان الطرف التاني يعرف إنه اتمسح
+            if int(r.get("deleted") or 0):
+                row["deleted"] = True
+            row["deleted_at"] = r.get("deleted_at") or ""
+            row["updated_at"] = r.get("updated_at") or ""
             rows.append(row)
         out[coll] = rows
     _save_state({c: _snapshot_for(c, out.get(c) or []) for c in SYNC_FIELDS})
@@ -937,6 +984,8 @@ def _upsert(con, coll, n, doc, force_new=False):
     t = TABLE[coll]
     cols = _table_cols(con, t)
     data = {k: v for k, v in doc.items() if k in cols}
+    if "updated_at" in cols:
+        data["updated_at"] = _now_iso()
     if coll in (PUR, ISS):
         items = doc.get("items")
     else:
@@ -969,13 +1018,11 @@ def _upsert(con, coll, n, doc, force_new=False):
     return saved
 
 
-def _delete(con, coll, n):
+def _delete(con, coll, n, when=None):
+    """حذف ناعم: الصف بيفضل بـdeleted=1 ووقت الحذف، عشان الحذف ينتشر مع المزامنة."""
     t = TABLE[coll]
-    if coll == PUR:
-        con.execute("delete from inv_purchase_items where purchase_id=?", (n,))
-    if coll == ISS:
-        con.execute("delete from inv_issue_items where issue_id=?", (n,))
-    con.execute("delete from %s where id=?" % t, (n,))
+    con.execute("update %s set deleted=1, deleted_at=?, updated_at=? where id=?" % t,
+                (when or _now_iso(), _now_iso(), n))
 
 
 def sync_push(rows, batch=None, app_log=None):
@@ -1024,18 +1071,27 @@ def sync_push(rows, batch=None, app_log=None):
                     continue
                 if row.get("deleted"):
                     cur = _current_row(coll, n)
-                    prev = (state.get(coll) or {}).get(str(n))
-                    if cur is not None and prev is not None and _row_hash(coll, cur) != prev:
+                    if cur is None or int(cur.get("deleted") or 0):
+                        continue                       # متمسوح خلاص أو مش موجود هنا
+                    del_at = str(row.get("deleted_at") or "").strip()
+                    srv_upd = str(cur.get("updated_at") or "").strip()
+                    if del_at and srv_upd and srv_upd > del_at:
+                        # الطرف التاني عدّل الصف بعد الحذف: التعديل يكسب والحذف يتلغى
                         conflicts.setdefault(coll, {})[str(n)] = cur
                         log_rows.append({
                             "ts": ts, "batch": batch, "device": "app", "coll": coll,
                             "title": row_title(coll, cur), "field": "", "old": "", "new": "",
-                            "direction": "up", "status": "rejected",
-                            "reason": "تعارض — عُدِّل على الكمبيوتر بعد آخر مزامنة.",
+                            "direction": "up", "status": "ok",
+                            "reason": "أُلغي الحذف — الطرف التاني عدّل الصف بعد الحذف",
                         })
                         continue
-                    _delete(con, coll, n)
-                    removed.append((coll, n))
+                    _delete(con, coll, n, when=del_at or None)
+                    touched.append((coll, n))
+                    log_rows.append({
+                        "ts": ts, "batch": batch, "device": "app", "coll": coll,
+                        "title": row_title(coll, cur), "field": "", "old": "", "new": "",
+                        "direction": "up", "status": "ok", "reason": "تم الحذف من التليفون",
+                    })
                     changed += 1
                     continue
                 doc = {f: row[f] for f in fields if f in row}
@@ -1100,6 +1156,28 @@ def sync_push(rows, batch=None, app_log=None):
                         log_rows.extend(_new_row_log(coll, _current_row(coll, fresh) or doc, fields, ts, batch))
                         changed += 1
                         continue
+                    # الصف متمسوح على الكمبيوتر؟ التعديل الجاي من التليفون بيكسب لو أحدث من الحذف
+                    if cur is not None and int(cur.get("deleted") or 0):
+                        srv_del = str(cur.get("deleted_at") or "").strip()
+                        ph_upd = str(row.get("updated_at") or "").strip()
+                        if ph_upd and srv_del and ph_upd > srv_del:
+                            con.execute("update %s set deleted=0, deleted_at=NULL, updated_at=? where id=?" % t,
+                                        (_now_iso(), n))
+                            cur = _current_row(coll, n)
+                            log_rows.append({
+                                "ts": ts, "batch": batch, "device": "app", "coll": coll,
+                                "title": row_title(coll, cur or doc), "field": "", "old": "", "new": "",
+                                "direction": "up", "status": "ok",
+                                "reason": "أُلغي الحذف — التعديل على التليفون أحدث من الحذف",
+                            })
+                        else:
+                            log_rows.append({
+                                "ts": ts, "batch": batch, "device": "app", "coll": coll,
+                                "title": row_title(coll, cur), "field": "", "old": "", "new": "",
+                                "direction": "up", "status": "rejected",
+                                "reason": "اتمسح على الكمبيوتر — هيتمسح من التليفون في المزامنة الجاية",
+                            })
+                            continue
                     prev = (state.get(coll) or {}).get(str(n))
                     if cur is not None and prev is not None and _row_hash(coll, cur) != prev:
                         conflicts.setdefault(coll, {})[str(n)] = cur

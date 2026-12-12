@@ -9,7 +9,7 @@ import store_sqlite as store  # noqa: E402
 
 bp = Blueprint("waitlist", __name__)
 
-TEXT = ["village", "area", "visited_by", "imam", "imam_phone", "guide_phone", "notes"]
+TEXT = ["village", "area", "visited_by", "guide_name", "imam", "imam_phone", "guide_phone", "notes"]
 
 
 def err(msg, code=400):

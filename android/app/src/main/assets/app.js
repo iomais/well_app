@@ -140,6 +140,8 @@ function openForm(row, fromWaitId) {
     return `<div class="fld"><label for="f_${key}">${label}</label><input id="f_${key}" name="${key}" type="${t}" value="${v}"${extra}></div>`;
   }).join('');
   bindUpper($('#form'));
+  const del = $('#fdel');
+  if (del) del.hidden = !editId;      // الحذف للبئر الموجود بس
   $('#form').hidden = false;
   syncModal();
   $('.sbody').scrollTop = 0;
@@ -223,8 +225,28 @@ $('#vg').addEventListener('change', render);
 $('#st').addEventListener('change', render);
 $('#add').addEventListener('click', () => openForm(null));
 $('#fsave').addEventListener('click', saveForm);
+$('#fdel').addEventListener('click', delWell);
 $('#fcancel').addEventListener('click', closeForm);
 $('#fclose').addEventListener('click', closeForm);
+
+/* حذف البئر: بيتشال من التليفون، والحذف بينتشر للكمبيوتر في المزامنة الجاية */
+function delWell() {
+  if (!editId) return;
+  const r = rows.find(x => String(x.id) === String(editId)) || {};
+  const name = r.well_no ? 'بئر ' + r.well_no + (r.well_name ? ' — ' + r.well_name : '') : (r.well_name || 'البئر');
+  ask('حذف', 'هيتم حذف ' + esc(name) + ' من التليفون، وهينتشر الحذف للكمبيوتر في المزامنة الجاية. متأكد؟', 'حذف', function () {
+    try {
+      call('deleteRow', JSON.stringify({coll: 'wells', n: editId}));
+      rows = rows.filter(x => String(x.id) !== String(editId));
+      closeForm();
+      fillVillages();
+      render();
+      toast('تم الحذف — هينتشر مع المزامنة');
+    } catch (e) {
+      toast('تعذّر الحذف: ' + (e.message || e));
+    }
+  });
+}
 
 /* بنضّف أي خانة فيها النص "null" (من نسخ قديمة) قبل العرض */
 const cleanRow = r => { const o = Object.assign({}, r); for (const k in o) o[k] = clean(o[k]); return o; };

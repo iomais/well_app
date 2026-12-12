@@ -219,6 +219,12 @@ object WellsDb {
                 if (!cols.contains("guide_name")) {
                     d.execSQL("ALTER TABLE waitlist ADD COLUMN guide_name TEXT")
                 }
+                // شواهد الحذف: الصفوف اللي اتمسحت هنا ولسه محتاجة تنتشر للمزامنة
+                d.execSQL(
+                    "CREATE TABLE IF NOT EXISTS sync_deleted (" +
+                        "coll TEXT NOT NULL, n INTEGER NOT NULL, deleted_at TEXT NOT NULL, " +
+                        "PRIMARY KEY (coll, n))"
+                )
                 // سجل المزامنة (نفس شكل السجل على الموقع)
                 d.execSQL(
                     "CREATE TABLE IF NOT EXISTS sync_log (" +
@@ -243,6 +249,68 @@ object WellsDb {
     }
 
     private fun now(): String = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date())
+
+    /** وقت ISO للشواهد (لازم يقارن صح مع وقت السيرفر). */
+    internal fun isoNow(): String =
+        SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).apply {
+            timeZone = java.util.TimeZone.getTimeZone("UTC")
+        }.format(Date())
+
+    /** حذف من ناحية التطبيق: الصف بيتشال من الجدول، وبنسجل شاهد حذف ينتشر مع المزامنة. */
+    fun deleteRow(ctx: Context, json: String): String {
+        val o = JSONObject(json)
+        val coll = o.optString("coll", "")
+        val n = o.optInt("n", 0)
+        val table = mapOf(
+            "wells" to "wells", "waitlist" to "waitlist", "inventory" to "inv_items",
+            "purchases" to "inv_purchases", "issues" to "inv_issues"
+        )[coll] ?: return err("نوع غير معروف")
+        if (n <= 0) return err("رقم غير صحيح")
+        open(ctx).use { db ->
+            db.beginTransaction()
+            try {
+                db.execSQL(
+                    "INSERT OR REPLACE INTO sync_deleted (coll,n,deleted_at) VALUES (?,?,?)",
+                    arrayOf<Any?>(coll, n, isoNow())
+                )
+                db.execSQL("DELETE FROM $table WHERE id=?", arrayOf<Any?>(n))
+                db.setTransactionSuccessful()
+            } catch (e: Exception) {
+                throw IllegalStateException("تعذّر الحذف: " + (e.message ?: ""))
+            } finally {
+                db.endTransaction()
+            }
+        }
+        return ok("deleted" to n)
+    }
+
+    /** بعد نجاح الرفع: نشيل شواهد الحذف اللي اتبعتت. */
+    fun deletedDone(ctx: Context, json: String): String {
+        val d = JSONObject(json)
+        var n = 0
+        open(ctx).use { db ->
+            for (coll in d.keys()) {
+                val arr = d.optJSONArray(coll) ?: continue
+                for (i in 0 until arr.length()) {
+                    db.execSQL("DELETE FROM sync_deleted WHERE coll=? AND n=?",
+                        arrayOf<Any?>(coll, arr.optInt(i, 0)))
+                    n++
+                }
+            }
+        }
+        return ok("cleared" to n)
+    }
+
+    /** كل شواهد الحذف المعلّقة (بتروح مع snapshot). */
+    internal fun pendingDeletes(db: SQLiteDatabase): List<Triple<String, Int, String>> {
+        val out = ArrayList<Triple<String, Int, String>>()
+        try {
+            db.rawQuery("SELECT coll,n,deleted_at FROM sync_deleted", null).use { c ->
+                while (c.moveToNext()) out.add(Triple(c.getString(0), c.getInt(1), c.getString(2)))
+            }
+        } catch (e: Exception) { /* الجدول لسه مش موجود */ }
+        return out
+    }
 
     /** رقم صالح غير سالب أو null (بيقبل الأرقام العربية والفواصل). */
     private fun num(v: Any?): Double? {

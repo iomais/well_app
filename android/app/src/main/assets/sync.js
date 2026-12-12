@@ -148,7 +148,7 @@ function newRemoteRows(local, remote) {
   let count = 0;
   for (const c of COLLS) {
     const mine = new Set((local[c] || []).map(r => r.n));
-    const rows = (remote[c] || []).filter(r => r && r.n && !mine.has(r.n));
+    const rows = (remote[c] || []).filter(r => r && r.n && !r.deleted && !mine.has(r.n));
     if (rows.length) { apply[c] = rows; count += rows.length; }
   }
   return {apply, count};
@@ -168,7 +168,7 @@ function computeFills(local, remote, protect) {
     const mine = new Map((local[c] || []).map(r => [r.n, r]));
     const prot = new Set((protect[c] || []).map(r => r.n));
     for (const r of (remote[c] || [])) {
-      if (!r || !r.n) continue;
+      if (!r || !r.n || r.deleted) continue;   // المحذوف بيتعامل معاه في remoteDeletes
       const L = mine.get(r.n);
       if (!L || prot.has(r.n)) continue;
       const row = {n: r.n};
@@ -215,9 +215,9 @@ function computeUpFills(local, remote, protect) {
     const mine = new Map((local[c] || []).map(r => [r.n, r]));
     const prot = new Set((protect[c] || []).map(r => r.n));
     for (const r of (remote[c] || [])) {
-      if (!r || !r.n) continue;
+      if (!r || !r.n || r.deleted) continue;
       const L = mine.get(r.n);
-      if (!L || prot.has(r.n)) continue;   // الصفوف اللي اتغيّرت محليًا بتتبعت كاملة أصلًا
+      if (!L || prot.has(r.n) || L.deleted) continue;   // الصفوف اللي اتغيّرت محليًا بتتبعت كاملة أصلًا
       const row = {n: r.n};
       let any = false;
       for (const f of (SYNC_FIELDS[c] || [])) {
@@ -250,6 +250,30 @@ function mergeUpFills(changes, upfills) {
     }
   }
   return changes;
+}
+
+/* المحذوف على الكمبيوتر: بيتحذف هنا (حذف ناعم) إلا لو الصف اتعدّل على التليفون
+   بعد الحذف — ساعتها التعديل يكسب والحذف يتلغى، والصف بيترفع تاني في نفس المزامنة. */
+function remoteDeletes(local, remote, protect) {
+  const apply = {}, logs = [];
+  let count = 0;
+  for (const c of COLLS) {
+    const mine = new Map((local[c] || []).map(r => [r.n, r]));
+    const prot = new Set((protect[c] || []).map(r => r.n));
+    for (const r of (remote[c] || [])) {
+      if (!r || !r.n || !r.deleted) continue;
+      const L = mine.get(r.n);
+      if (!L) continue;
+      if (prot.has(r.n)) continue;      // اتعدّل هنا: التعديل يكسب
+      (apply[c] = apply[c] || []).push({n: r.n, deleted: true, deleted_at: r.deleted_at || ''});
+      logs.push({
+        coll: c, title: rowTitle(c, L), field: '', old: '', new: '',
+        direction: 'down', status: 'ok', reason: 'تم الحذف من الكمبيوتر'
+      });
+      count++;
+    }
+  }
+  return {apply, logs, count};
 }
 
 /* ضمّ قيم التليفون اللي اترفضت قيمة الكمبيوتر في مقابلها إلى اللي هنرفعه */
@@ -436,6 +460,12 @@ async function syncNow() {
       checkBridge(call('syncApply', JSON.stringify(fresh.apply)), 'حفظ ما نزل من الكمبيوتر');
     }
 
+    // 2-أ-2) المحذوف على الكمبيوتر بيتحذف من التليفون (إلا لو اتعدّل هنا بعد الحذف)
+    const dels = remoteDeletes(local, remote, protectRows(changes));
+    if (dels.count) {
+      checkBridge(call('syncApply', JSON.stringify(dels.apply)), 'حذف ما اتمسح على الكمبيوتر');
+    }
+
     // 2-ب) تعبئة الحقول الفارغة بس (مفيش استبدال ولا مسح لأي قيمة على التليفون)
     const {fills, logs: fillLogs, conflicts} = computeFills(local, remote, protectRows(changes));
     const fillCount = Object.keys(fills).reduce((a, k) => a + fills[k].length, 0);
@@ -452,9 +482,33 @@ async function syncNow() {
 
     // 3) نرفع اللي اتغيّر محلياً (والسجل بيتبعت مع الرفع عشان يتحفظ عند الاتنين)
     let sent = {changed: 0, map: {}, log: []};
-    sent = await sitePush(changes, batch, fillLogs);
+    // شواهد الحذف اللي رايحة مع الرفع (بتتشال بعد النجاح)
+    const tombstones = {};
+    for (const c of COLLS) {
+      for (const r of (changes[c] || [])) {
+        if (r.deleted) (tombstones[c] = tombstones[c] || []).push(r.n);
+      }
+    }
+    const pullLogs = fillLogs.concat(dels.logs || []);
+    sent = await sitePush(changes, batch, pullLogs);
     if (sent && sent.map && Object.keys(sent.map).length) {
       checkBridge(call('syncRemap', JSON.stringify(sent.map)), 'ترقيم الصفوف الجديدة');
+    }
+
+    // 3-أ) الحذف اللي اتبعت خلاص: نشيل شواهده من التليفون
+    if (Object.keys(tombstones).length) {
+      try { call('deletedDone', JSON.stringify(tombstones)); } catch (err) { /* مش مشكلة */ }
+    }
+
+    // 3-ب) لو السيرفر ألغى حذف (الطرف التاني عدّل الصف بعده)، نرجّع الصف على التليفون
+    const cancelled = (sent && sent.conflicts) || {};
+    for (const c of COLLS) {
+      const m = cancelled[c];
+      if (!m) continue;
+      const rows = Object.keys(m).map(k => Object.assign({}, m[k], {n: Number(k)}));
+      if (rows.length) {
+        checkBridge(call('syncApply', JSON.stringify({[c]: rows})), 'استرجاع صف اتلغى حذفه');
+      }
     }
 
     // 3) نحفظ الشكل اللي بقى عليه الحال = مرجع المرة الجاية
@@ -470,7 +524,7 @@ async function syncNow() {
     paintSync();
     if (typeof loadWells === 'function') { await loadWells(); if (typeof render === 'function') render(); }
 
-    const entries = (sent && sent.log) || fillLogs || [];
+    const entries = (sent && sent.log) || pullLogs || [];
     const changedCount = Number((sent && sent.changed) || 0);
     if (!entries.length && changedCount > 0) {
       entries.push({

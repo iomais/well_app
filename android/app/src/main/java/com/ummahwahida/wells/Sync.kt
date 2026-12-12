@@ -108,22 +108,39 @@ object Sync {
                 }
             }
 
+            // قائمة الانتظار: بنقرا كل عمود باسمه (مش بترتيب ثابت) عشان أي عمود
+            // يتضاف أو ترتيبه يتغيّر ما يزحلقش القيم على بعضها.
             val wait = JSONArray()
-            db.rawQuery("SELECT id,village,area,visit_date,visited_by,guide_name,guide_phone,priority,notes,well_id,converted_at FROM waitlist ORDER BY id", null).use { c ->
-                while (c.moveToNext()) wait.put(
-                    JSONObject().put("n", c.getInt(0)).put("village", c.getString(1) ?: "")
-                        .put("area", c.getString(2) ?: "").put("visit_date", c.getString(3) ?: "")
-                        .put("visited_by", c.getString(4) ?: "").put("imam", c.getString(5) ?: "")
-                        .put("imam_phone", c.getString(6) ?: "").put("guide_phone", c.getString(7) ?: "")
-                        .put("priority", if (c.isNull(8)) JSONObject.NULL else c.getInt(8))
-                        .put("notes", c.getString(9) ?: "")
-                        .put("well_id", if (c.isNull(10)) JSONObject.NULL else c.getInt(10))
-                        .put("converted_at", c.getString(11) ?: JSONObject.NULL)
-                )
+            val wlCols = listOf("village", "area", "visit_date", "visited_by", "guide_name",
+                                "imam", "imam_phone", "guide_phone", "priority", "notes",
+                                "well_id", "converted_at")
+            db.rawQuery("SELECT id," + wlCols.joinToString(",") + " FROM waitlist ORDER BY id", null).use { c ->
+                val idx = HashMap<String, Int>()
+                for (k in wlCols) idx[k] = c.getColumnIndex(k)
+                while (c.moveToNext()) {
+                    val o = JSONObject().put("n", c.getInt(0))
+                    for (k in wlCols) {
+                        val i = idx[k] ?: -1
+                        if (i < 0) continue
+                        when {
+                            c.isNull(i) -> o.put(k, JSONObject.NULL)
+                            k == "priority" || k == "well_id" -> o.put(k, c.getInt(i))
+                            else -> o.put(k, if (c.getString(i) == null) "" else str(JSONObject().put(k, c.getString(i)), k))
+                        }
+                    }
+                    wait.put(o)
+                }
             }
 
             out.put("wells", wells).put("inventory", items).put("purchases", purch)
                 .put("issues", issues).put("waitlist", wait)
+
+            // شواهد الحذف: الصفوف اللي اتمسحت على التليفون ولسه ماانتشرتش
+            for ((coll, n, at) in WellsDb.pendingDeletes(db)) {
+                val arr = out.optJSONArray(coll) ?: JSONArray()
+                arr.put(JSONObject().put("n", n).put("deleted", true).put("deleted_at", at))
+                out.put(coll, arr)
+            }
         }
         return out.toString()
     }
@@ -365,19 +382,26 @@ object Sync {
                         if (o.optBoolean("deleted", false)) {
                             db.execSQL("DELETE FROM waitlist WHERE id=?", arrayOf<Any?>(n))
                         } else {
+                            // بالاسم: أي عمود جاي من السيرفر بيتكتب في عموده الصح
+                            val cols = ArrayList<String>()
+                            db.rawQuery("PRAGMA table_info(waitlist)", null).use { c ->
+                                while (c.moveToNext()) cols.add(c.getString(1))
+                            }
+                            val names = ArrayList<String>()
+                            val vals = ArrayList<Any?>()
+                            names.add("id"); vals.add(n)
+                            val keys = o.keys()
+                            while (keys.hasNext()) {
+                                val k = keys.next()
+                                if (k == "n" || k == "deleted" || k == "deleted_at" || k == "updated_at") continue
+                                if (!cols.contains(k)) continue
+                                names.add(k)
+                                vals.add(if (o.isNull(k)) null else o.get(k))
+                            }
                             db.execSQL(
-                                "INSERT OR REPLACE INTO waitlist (id,village,area,visit_date,visited_by,guide_name,guide_phone,priority,notes,well_id,converted_at) " +
-                                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-                                arrayOf<Any?>(
-                                    n, str(o, "village"), str(o, "area"),
-                                    str(o, "visit_date"), str(o, "visited_by"),
-                                    str(o, "imam"), str(o, "imam_phone"),
-                                    str(o, "guide_phone"),
-                                    if (o.isNull("priority")) null else o.optInt("priority", 0),
-                                    str(o, "notes"),
-                                    if (o.isNull("well_id")) null else o.optInt("well_id", 0),
-                                    if (o.isNull("converted_at")) null else o.optString("converted_at", "")
-                                )
+                                "INSERT OR REPLACE INTO waitlist (" + names.joinToString(",") + ") VALUES (" +
+                                    names.joinToString(",") { "?" } + ")",
+                                vals.toTypedArray()
                             )
                         }
                         changed++
