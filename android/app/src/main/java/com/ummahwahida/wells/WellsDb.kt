@@ -359,6 +359,51 @@ object WellsDb {
 
     // ======================= الآبار =======================
 
+    /** كتابة خانات جاية من السيرفر لأن وقتها أحدث (بتستبدل القيمة الموجودة). */
+    fun setFields(ctx: Context, json: String): String {
+        val d = JSONObject(json)
+        var n = 0
+        open(ctx).use { db ->
+            val tables = mapOf("wells" to "wells", "waitlist" to "waitlist",
+                               "inventory" to "inv_items", "purchases" to "inv_purchases",
+                               "issues" to "inv_issues")
+            db.beginTransaction()
+            try {
+                for ((coll, table) in tables) {
+                    val arr = d.optJSONArray(coll) ?: continue
+                    val cols = ArrayList<String>()
+                    db.rawQuery("PRAGMA table_info($table)", null).use { c ->
+                        while (c.moveToNext()) cols.add(c.getString(1))
+                    }
+                    for (i in 0 until arr.length()) {
+                        val row = arr.optJSONObject(i) ?: continue
+                        val id = row.optLong("n", 0)
+                        if (id <= 0) continue
+                        val names = ArrayList<String>()
+                        val vals = ArrayList<Any?>()
+                        val keys = row.keys()
+                        while (keys.hasNext()) {
+                            val k = keys.next()
+                            if (k == "n" || k == "ftimes" || k == "deleted" || k == "deleted_at") continue
+                            if (!cols.contains(k)) continue
+                            names.add(k)
+                            vals.add(if (row.isNull(k)) null else row.get(k))
+                        }
+                        if (names.isEmpty()) continue
+                        vals.add(id)
+                        db.execSQL("UPDATE $table SET " + names.joinToString(",") { "$it=?" } + " WHERE id=?",
+                            vals.toTypedArray())
+                        n++
+                    }
+                }
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+        }
+        return JSONObject().put("ok", true).put("rows", n).toString()
+    }
+
     fun wellsJson(ctx: Context): String {
         val arr = JSONArray()
         open(ctx).use { db ->
