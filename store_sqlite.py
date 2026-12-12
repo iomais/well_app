@@ -1006,7 +1006,7 @@ def _next_id(con, table):
     return _max_id(con, table) + 1
 
 
-def _upsert(con, coll, n, doc, force_new=False, ftimes=None):
+def _upsert(con, coll, n, doc, force_new=False, ftimes=None, stamp_now=True):
     """يكتب صف واحد. بيرجع الرقم النهائي اللي اتحفظ بيه."""
     t = TABLE[coll]
     cols = _table_cols(con, t)
@@ -1018,7 +1018,14 @@ def _upsert(con, coll, n, doc, force_new=False, ftimes=None):
         for f in list(data.keys()):
             if f in ("id", "updated_at", "ftimes", "deleted", "deleted_at"):
                 continue
-            ts = str((ftimes or {}).get(f) or "").strip() or now_ts
+            ts = str((ftimes or {}).get(f) or "").strip()
+            if not ts or ts == SEED_FTIME:
+                # مفيش وقت حقيقي مع الخانة (مزامنة من التليفون): بنسيب وقتها القديم
+                # أو البذرة. التعديل المباشر على الموقع هو اللي بياخد «الآن».
+                merged.setdefault(f, SEED_FTIME)
+                if stamp_now:
+                    merged[f] = now_ts
+                continue
             if ts > str(merged.get(f) or ""):
                 merged[f] = ts
         data["ftimes"] = _ft_dump(merged)
@@ -1194,7 +1201,7 @@ def sync_push(rows, batch=None, app_log=None):
                     if cur is None:
                         # مفيش صف بالرقم ولا بالمفتاح: يبقى صف جديد فعلًا
                         fresh = _next_id(con, t)
-                        _upsert(con, coll, fresh, doc, force_new=True, ftimes=ph_ft)
+                        _upsert(con, coll, fresh, doc, force_new=True, ftimes=ph_ft, stamp_now=False)
                         if _has_nkey(coll, row):
                             by_key[_nkey(coll, row)] = fresh
                         mapping.setdefault(coll, {})[str(row.get("n"))] = fresh
@@ -1294,7 +1301,7 @@ def sync_push(rows, batch=None, app_log=None):
                                 "new": "" if doc.get(f) is None else str(doc.get(f)),
                                 "direction": "up", "status": "ok", "reason": "",
                             })
-                    _upsert(con, coll, n, doc, ftimes=ph_ft)
+                    _upsert(con, coll, n, doc, ftimes=ph_ft, stamp_now=False)
                     if _has_nkey(coll, row):
                         by_key.setdefault(_nkey(coll, row), n)
                     touched.append((coll, n))

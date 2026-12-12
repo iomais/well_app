@@ -238,7 +238,6 @@ function computeFills(local, remote, protect) {
           continue;
         }
         if (!realR && realL) { up[f] = L[f]; anyUp = true; continue; }
-        continue;   // الكمبيوتر عنده وقت حقيقي والتليفون لأ: بنسيب اللي عندنا زي ما هو
         // مفيش أوقات على الطرفين: القاعدة القديمة (الفاضي بيتملى، والقيمة مش بتتغطى)
         if (prot.has(r.n)) continue;
         if (isBlank(L[f])) {
