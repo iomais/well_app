@@ -132,6 +132,25 @@ object Sync {
                 }
             }
 
+            // أوقات الخانات لكل صف (مقارنة خانة بخانة مع السيرفر)
+            val ftTables = mapOf("wells" to "wells", "inventory" to "inv_items",
+                                 "purchases" to "inv_purchases", "issues" to "inv_issues",
+                                 "waitlist" to "waitlist")
+            for ((coll, tbl) in ftTables) {
+                val arr = out.optJSONArray(coll) ?: continue
+                val ft = HashMap<Int, String>()
+                try {
+                    db.rawQuery("SELECT id,ifnull(ftimes,'{}') FROM $tbl", null).use { c ->
+                        while (c.moveToNext()) ft[c.getInt(0)] = c.getString(1) ?: "{}"
+                    }
+                } catch (e: Exception) { /* العمود لسه مش موجود */ }
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val v = ft[o.optInt("n", 0)] ?: "{}"
+                    o.put("ftimes", if (v.isBlank()) "{}" else v)
+                }
+            }
+
             out.put("wells", wells).put("inventory", items).put("purchases", purch)
                 .put("issues", issues).put("waitlist", wait)
 

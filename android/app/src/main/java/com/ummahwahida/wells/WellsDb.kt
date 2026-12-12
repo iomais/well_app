@@ -219,6 +219,26 @@ object WellsDb {
                 if (!cols.contains("guide_name")) {
                     d.execSQL("ALTER TABLE waitlist ADD COLUMN guide_name TEXT")
                 }
+                // أوقات الخانات: بنبذر الصفوف القديمة بوقت ثابت (نفس بذرة السيرفر)
+                for (t in listOf("wells", "waitlist", "inv_items", "inv_purchases", "inv_issues")) {
+                    val tcols = ArrayList<String>()
+                    d.rawQuery("PRAGMA table_info($t)", null).use { c ->
+                        while (c.moveToNext()) tcols.add(c.getString(1))
+                    }
+                    if (tcols.isEmpty() || tcols.contains("ftimes")) continue
+                    d.execSQL("ALTER TABLE $t ADD COLUMN ftimes TEXT")
+                    val keys = when (t) {
+                        "wells" -> COLS
+                        "waitlist" -> listOf("village", "area", "visit_date", "visited_by", "guide_name",
+                                             "imam", "imam_phone", "guide_phone", "priority", "notes")
+                        "inv_items" -> listOf("name_ar", "name_en", "unit", "qty_per_well", "price", "stock")
+                        "inv_purchases" -> listOf("date", "kind", "wells_count", "supplier", "note", "total_cost")
+                        else -> listOf("well_id", "contractor", "date", "org_cost")
+                    }
+                    val seed = JSONObject()
+                    for (k in keys) if (tcols.contains(k)) seed.put(k, "2026-01-01T00:00:00")
+                    d.execSQL("UPDATE $t SET ftimes=?", arrayOf<Any?>(seed.toString()))
+                }
                 // شواهد الحذف: الصفوف اللي اتمسحت هنا ولسه محتاجة تنتشر للمزامنة
                 d.execSQL(
                     "CREATE TABLE IF NOT EXISTS sync_deleted (" +
@@ -356,6 +376,18 @@ object WellsDb {
         val vals = COLS.map { c -> if (input.isNull(c)) "" else text(input.optString(c, "")) }
         val wanted = input.optString("id", "").trim().toIntOrNull()?.takeIf { it > 0 }
         open(ctx).use { db ->
+            // أوقات الخانات: بنقارن بالقديم، وكل خانة اتغيّرت بتاخد وقت التعديل
+            val oldVals = HashMap<String, String>()
+            var oldFt = "{}"
+            if (wanted != null && exists(db, wanted)) {
+                db.rawQuery("SELECT ${COLS.joinToString(",")},ifnull(ftimes,'{}') FROM wells WHERE id=?",
+                    arrayOf(wanted.toString())).use { c ->
+                    if (c.moveToNext()) {
+                        COLS.forEachIndexed { i, k -> oldVals[k] = if (c.isNull(i)) "" else text(c.getString(i)) }
+                        oldFt = c.getString(COLS.size) ?: "{}"
+                    }
+                }
+            }
             val id: Long = if (wanted != null && exists(db, wanted)) {
                 val args = (vals.map { if (it.isEmpty()) null else it as Any? } + wanted).toTypedArray()
                 db.execSQL("UPDATE wells SET ${COLS.joinToString(",") { "$it=?" }} WHERE id=?", args)
@@ -364,6 +396,15 @@ object WellsDb {
                 val cv = android.content.ContentValues()
                 COLS.forEachIndexed { i, c -> if (vals[i].isEmpty()) cv.putNull(c) else cv.put(c, vals[i]) }
                 db.insert("wells", null, cv)
+            }
+            val ft = try { JSONObject(oldFt) } catch (e: Exception) { JSONObject() }
+            var touched = false
+            val nowTs = isoNow()
+            COLS.forEachIndexed { i, k ->
+                if ((oldVals[k] ?: "") != vals[i]) { ft.put(k, nowTs); touched = true }
+            }
+            if (touched) {
+                db.execSQL("UPDATE wells SET ftimes=? WHERE id=?", arrayOf<Any?>(ft.toString(), id))
             }
             db.rawQuery("SELECT ${SELECT_COLS.joinToString(",")} FROM wells WHERE id=?", arrayOf(id.toString())).use { c ->
                 if (c.moveToNext()) return rowJson(c).toString()

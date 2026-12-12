@@ -53,6 +53,11 @@ function normScalar(v) {
   return s;
 }
 
+const ftOf = (row, f) => {
+  try { const m = JSON.parse((row && row.ftimes) || '{}'); return String((m && m[f]) || ''); }
+  catch (e) { return ''; }
+};
+
 const canon = v => {
   if (Array.isArray(v)) return '[' + v.map(canon).join(',') + ']';
   if (v && typeof v === 'object') {
@@ -163,52 +168,87 @@ const iso = v => '\u2066' + String(v == null ? '' : v) + '\u2069';
    التليفون بيكسب، التعارض بيتسجل كمرفوض بالسبب، وقيمة التليفون بترجع تتبعت
    للسيرفر بعد السحب (resend) عشان الكمبيوتر ياخد نفس القيمة. */
 function computeFills(local, remote, protect) {
-  const fills = {}, logs = [], conflicts = [];
+  const fills = {}, logs = [], conflicts = [], push = {};
   for (const c of COLLS) {
     const mine = new Map((local[c] || []).map(r => [r.n, r]));
     const prot = new Set((protect[c] || []).map(r => r.n));
     for (const r of (remote[c] || [])) {
       if (!r || !r.n || r.deleted) continue;   // المحذوف بيتعامل معاه في remoteDeletes
       const L = mine.get(r.n);
-      if (!L || prot.has(r.n)) continue;
-      const row = {n: r.n};
-      let any = false;
+      if (!L) continue;
+      const row = {n: r.n};          // الخانات اللي هناخدها من الكمبيوتر
+      const up = {n: r.n};           // الخانات اللي عندنا أحدث وهنرفعها
+      let any = false, anyUp = false;
       const keep = {n: r.n};
       let hasConflict = false;
       for (const f of (SYNC_FIELDS[c] || [])) {
         if (!(f in r)) continue;
-        if (isBlank(r[f])) continue;
-        if (!isBlank(L[f])) {
-          if (canon(r[f]) !== canon(L[f])) {
-            hasConflict = true;
-            keep[f] = L[f];
-            // سطر واحد بس للخانة: القيمة اللي اتحفظت، ومعاها تنبيه باللي الكمبيوتر كان كاتبه
-            logs.push({
-              coll: c, title: rowTitle(c, L), field: FIELD_LABELS[f] || f,
-              old: String(L[f]), new: String(L[f]), direction: 'up', status: 'ok',
-              conflict: true,
-              reason: 'تعارض — قيمة الكمبيوتر كانت: ' + iso(r[f])
-            });
-          }
+        if (isBlank(r[f])) continue;                 // ممنوع نمسح قيمة على التليفون
+        const same = canon(r[f]) === canon(L[f]);
+        const rT = ftOf(r, f), lT = ftOf(L, f);
+        if (same) continue;
+        if (rT && lT && rT > lT) {
+          // الكمبيوتر أحدث في الخانة دي
+          row[f] = r[f];
+          any = true;
+          logs.push({
+            coll: c, title: rowTitle(c, L), field: FIELD_LABELS[f] || f,
+            old: String(L[f]), new: String(r[f]), direction: 'down', status: 'ok',
+            reason: 'أحدث على الكمبيوتر — كمبيوتر ' + iso(rT) + ' / تليفون ' + iso(lT)
+          });
           continue;
         }
-        row[f] = r[f];
-        any = true;
-        logs.push({
-          coll: c, title: rowTitle(c, L), field: FIELD_LABELS[f] || f,
-          old: '', new: String(r[f]), direction: 'down', status: 'ok', reason: ''
-        });
+        if (rT && lT && lT > rT) {
+          // التليفون أحدث في الخانة دي: بنرفعها
+          up[f] = L[f];
+          anyUp = true;
+          logs.push({
+            coll: c, title: rowTitle(c, L), field: FIELD_LABELS[f] || f,
+            old: String(r[f]), new: String(L[f]), direction: 'up', status: 'ok',
+            reason: 'أحدث على التليفون — تليفون ' + iso(lT) + ' / كمبيوتر ' + iso(rT)
+          });
+          continue;
+        }
+        if (rT && !lT) {                             // الكمبيوتر عنده وقت والتليفون لأ
+          row[f] = r[f];
+          any = true;
+          logs.push({
+            coll: c, title: rowTitle(c, L), field: FIELD_LABELS[f] || f,
+            old: String(L[f]), new: String(r[f]), direction: 'down', status: 'ok',
+            reason: 'أحدث على الكمبيوتر — كمبيوتر ' + iso(rT) + ' / تليفون بدون وقت'
+          });
+          continue;
+        }
+        if (!rT && lT) { up[f] = L[f]; anyUp = true; continue; }
+        // مفيش أوقات على الطرفين: القاعدة القديمة (الفاضي بيتملى، والقيمة مش بتتغطى)
+        if (prot.has(r.n)) continue;
+        if (isBlank(L[f])) {
+          row[f] = r[f];
+          any = true;
+          logs.push({
+            coll: c, title: rowTitle(c, L), field: FIELD_LABELS[f] || f,
+            old: '', new: String(r[f]), direction: 'down', status: 'ok', reason: ''
+          });
+        } else {
+          hasConflict = true;
+          keep[f] = L[f];
+          logs.push({
+            coll: c, title: rowTitle(c, L), field: FIELD_LABELS[f] || f,
+            old: String(L[f]), new: String(L[f]), direction: 'up', status: 'ok',
+            conflict: true,
+            reason: 'تعارض — قيمة الكمبيوتر كانت: ' + iso(r[f])
+          });
+        }
       }
       if (any) (fills[c] = fills[c] || []).push(row);
+      if (anyUp) (push[c] = push[c] || []).push(up);
       if (hasConflict) conflicts.push({coll: c, row: keep});
     }
   }
-  return {fills, logs, conflicts};
+  return {fills, logs, conflicts, push};
 }
 
-/* تعبئة الفاضي على الكمبيوتر من التليفون (عكس computeFills):
-   أي خانة فاضية على السيرفر والتليفون فيها قيمة بترفع تلقائي في المزامنة العادية.
-   الخانات اللي على السيرفر فيها قيمة مبتتبعتش أبدًا، ومفيش مسح لأي قيمة. */
+/* تعبئة الفاضي على الكمبيوتر من التليفون: خانة فاضية على السيرفر والتليفون فيها قيمة */
 function computeUpFills(local, remote, protect) {
   const out = {};
   for (const c of COLLS) {
@@ -217,12 +257,12 @@ function computeUpFills(local, remote, protect) {
     for (const r of (remote[c] || [])) {
       if (!r || !r.n || r.deleted) continue;
       const L = mine.get(r.n);
-      if (!L || prot.has(r.n) || L.deleted) continue;   // الصفوف اللي اتغيّرت محليًا بتتبعت كاملة أصلًا
+      if (!L || prot.has(r.n) || L.deleted) continue;
       const row = {n: r.n};
       let any = false;
       for (const f of (SYNC_FIELDS[c] || [])) {
-        if (isBlank(L[f])) continue;        // مفيش قيمة على التليفون: مفيش حاجة تترفع
-        if (!isBlank(r[f])) continue;       // السيرفر فيه قيمة: ممنوع نكتب فوقها
+        if (isBlank(L[f])) continue;
+        if (!isBlank(r[f])) continue;
         row[f] = L[f];
         any = true;
       }
@@ -232,8 +272,7 @@ function computeUpFills(local, remote, protect) {
   return out;
 }
 
-/* ضمّ الخانات اللي هنرفعها لتعمير الفاضي إلى قائمة الرفع، من غير ما نلمس
-   أي قيمة موجودة في صف مرفوع بالفعل */
+/* ضمّ خانات للرفع من غير ما نلمس أي قيمة موجودة في صف مرفوع بالفعل */
 function mergeUpFills(changes, upfills) {
   for (const c of COLLS) {
     const list = changes[c] = changes[c] || [];
@@ -467,7 +506,7 @@ async function syncNow() {
     }
 
     // 2-ب) تعبئة الحقول الفارغة بس (مفيش استبدال ولا مسح لأي قيمة على التليفون)
-    const {fills, logs: fillLogs, conflicts} = computeFills(local, remote, protectRows(changes));
+    const {fills, logs: fillLogs, conflicts, push: fieldPush} = computeFills(local, remote, protectRows(changes));
     const fillCount = Object.keys(fills).reduce((a, k) => a + fills[k].length, 0);
     if (fillCount) {
       checkBridge(call('syncFill', JSON.stringify(fills)), 'تعبئة الحقول الفارغة');
@@ -475,6 +514,7 @@ async function syncNow() {
 
     // 2-ج) التعارض: قيمة التليفون هي اللي بتفضل، وبترجع تتبعت للسيرفر بعد السحب
     mergeResend(changes, conflicts);
+    if (fieldPush) mergeUpFills(changes, fieldPush);   // خانات عندنا أحدث من الكمبيوتر
 
     // 2-د) تعبئة الفاضي على الكمبيوتر من التليفون: خانة فاضية على السيرفر
     //     والتليفون فيها قيمة بتترفع تلقائي، وبتتسجل في سجل المزامنة

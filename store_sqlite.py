@@ -248,6 +248,22 @@ def _now_iso():
 
 _MIGRATED = False
 
+# بذرة أوقات الخانات للصفوف القديمة (نفس القيمة على الطرفين، فأول تعديل حقيقي بيكسب)
+SEED_FTIME = "2026-01-01T00:00:00"
+
+
+def _ft_load(row):
+    """أوقات الخانات لصف (JSON نص) كقاموس."""
+    try:
+        v = json.loads((row or {}).get("ftimes") or "{}")
+        return v if isinstance(v, dict) else {}
+    except (TypeError, ValueError, AttributeError):
+        return {}
+
+
+def _ft_dump(ft):
+    return json.dumps({k: v for k, v in (ft or {}).items() if v}, ensure_ascii=False, sort_keys=True)
+
 
 def _migrate_columns():
     """يضيف أعمدة الحذف الناعم ووقت التعديل واسم المرشد لو ناقصة (مرة واحدة)."""
@@ -255,6 +271,7 @@ def _migrate_columns():
     if _MIGRATED:
         return
     con = sqlite3.connect(DB_PATH, timeout=15)
+    con.row_factory = sqlite3.Row
     try:
         for coll in SYNC_FIELDS:
             t = TABLE[coll]
@@ -268,6 +285,15 @@ def _migrate_columns():
                     con.execute("ALTER TABLE %s ADD COLUMN %s %s" % (t, name, ddl))
             if coll == WAIT and "guide_name" not in cols:
                 con.execute("ALTER TABLE waitlist ADD COLUMN guide_name TEXT")
+            if "ftimes" not in cols:
+                con.execute("ALTER TABLE %s ADD COLUMN ftimes TEXT" % t)
+                seed_ts = SEED_FTIME
+                for row in con.execute("select * from %s" % t).fetchall():
+                    d = dict(row)
+                    ts = seed_ts
+                    ft = {f: ts for f in SYNC_FIELDS[coll] if str(d.get(f) or "").strip()}
+                    con.execute("update %s set ftimes=? where id=?" % t,
+                                (json.dumps(ft, ensure_ascii=False), d["id"]))
         con.commit()
         _MIGRATED = True
     finally:
@@ -928,6 +954,7 @@ def sync_pull():
                 row["deleted"] = True
             row["deleted_at"] = r.get("deleted_at") or ""
             row["updated_at"] = r.get("updated_at") or ""
+            row["ftimes"] = r.get("ftimes") or "{}"
             rows.append(row)
         out[coll] = rows
     _save_state({c: _snapshot_for(c, out.get(c) or []) for c in SYNC_FIELDS})
@@ -979,11 +1006,22 @@ def _next_id(con, table):
     return _max_id(con, table) + 1
 
 
-def _upsert(con, coll, n, doc, force_new=False):
+def _upsert(con, coll, n, doc, force_new=False, ftimes=None):
     """يكتب صف واحد. بيرجع الرقم النهائي اللي اتحفظ بيه."""
     t = TABLE[coll]
     cols = _table_cols(con, t)
     data = {k: v for k, v in doc.items() if k in cols}
+    if "ftimes" in cols:
+        before = con.execute("select ftimes from %s where id=?" % t, (n,)).fetchone()
+        merged = _ft_load({"ftimes": before[0]} if before else {})
+        now_ts = _now_iso()
+        for f in list(data.keys()):
+            if f in ("id", "updated_at", "ftimes", "deleted", "deleted_at"):
+                continue
+            ts = str((ftimes or {}).get(f) or "").strip() or now_ts
+            if ts > str(merged.get(f) or ""):
+                merged[f] = ts
+        data["ftimes"] = _ft_dump(merged)
     if "updated_at" in cols:
         data["updated_at"] = _now_iso()
     if coll in (PUR, ISS):
@@ -1095,6 +1133,14 @@ def sync_push(rows, batch=None, app_log=None):
                     changed += 1
                     continue
                 doc = {f: row[f] for f in fields if f in row}
+                ph_ft = row.get("ftimes")
+                if isinstance(ph_ft, str):        # ممكن تيجي نص JSON من التطبيق
+                    try:
+                        ph_ft = json.loads(ph_ft)
+                    except (TypeError, ValueError):
+                        ph_ft = {}
+                if not isinstance(ph_ft, dict):
+                    ph_ft = {}
                 if row.get("items") is not None and coll in (PUR, ISS):
                     doc["items"] = row.get("items")
                 if row.get("new"):
@@ -1148,7 +1194,7 @@ def sync_push(rows, batch=None, app_log=None):
                     if cur is None:
                         # مفيش صف بالرقم ولا بالمفتاح: يبقى صف جديد فعلًا
                         fresh = _next_id(con, t)
-                        _upsert(con, coll, fresh, doc, force_new=True)
+                        _upsert(con, coll, fresh, doc, force_new=True, ftimes=ph_ft)
                         if _has_nkey(coll, row):
                             by_key[_nkey(coll, row)] = fresh
                         mapping.setdefault(coll, {})[str(row.get("n"))] = fresh
@@ -1203,6 +1249,35 @@ def sync_push(rows, batch=None, app_log=None):
                                     "direction": "up", "status": "rejected",
                                     "reason": "مرفوض — القيمة موجودة على الكمبيوتر ومش هتتمسح",
                                 })
+                    # مقارنة على مستوى الخانة: الخانة الأحدث وقتًا هي اللي تكسب
+                    if cur:
+                        srv_ft = _ft_load(cur)
+                        for f in list(doc.keys()):
+                            s_t = str(srv_ft.get(f) or "").strip()
+                            p_t = str(ph_ft.get(f) or "").strip()
+                            # الكمبيوتر بيكسب لو عنده وقت والتليفون مالوش وقت،
+                            # أو لو وقته أحدث. غير كده الخانة بتتطبق عادي.
+                            if not (s_t and (not p_t or s_t > p_t)):
+                                continue
+                            if _canon(cur.get(f)) == _canon(doc.get(f)):
+                                del doc[f]
+                                continue
+                            # ممنوع الفاضي على الكمبيوتر يمسح قيمة موجودة على التليفون
+                            if not str(cur.get(f) or "").strip() and str(doc.get(f) or "").strip():
+                                continue
+                            log_rows.append({
+                                "ts": ts, "batch": batch, "device": "app", "coll": coll,
+                                "title": row_title(coll, cur), "field": f,
+                                "old": "" if doc.get(f) is None else str(doc.get(f)),
+                                "new": "" if cur.get(f) is None else str(cur.get(f)),
+                                "direction": "up", "status": "ok",
+                                "reason": "أحدث على الكمبيوتر — كمبيوتر %s / تليفون %s" % (s_t, p_t),
+                            })
+                            del doc[f]
+                            conflicts.setdefault(coll, {})[str(n)] = cur
+                        if not doc:
+                            continue
+
                     # سجل الفروق خانة خانة قبل الكتابة (إلا لو الصف صامت: التطبيق سجّله بالفعل)
                     if cur and not row.get("silent"):
                         for f in fields:
@@ -1217,7 +1292,7 @@ def sync_push(rows, batch=None, app_log=None):
                                 "new": "" if doc.get(f) is None else str(doc.get(f)),
                                 "direction": "up", "status": "ok", "reason": "",
                             })
-                    _upsert(con, coll, n, doc)
+                    _upsert(con, coll, n, doc, ftimes=ph_ft)
                     if _has_nkey(coll, row):
                         by_key.setdefault(_nkey(coll, row), n)
                     touched.append((coll, n))
