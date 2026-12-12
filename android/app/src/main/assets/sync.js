@@ -556,6 +556,39 @@ async function syncNow() {
       checkBridge(call('syncRemap', JSON.stringify(sent.map)), 'ترقيم الصفوف الجديدة');
     }
 
+    // 3-ص) السحب أخد نسخة السيرفر قبل الرفع، فبنرجّع خانات التليفون اللي اترفعت
+    //     (خانة بخانة، ومش بنلمس الصفوف اللي السيرفر رفضها لأنه أحدث)
+    const rejectedRows = {};
+    for (const c of COLLS) {
+      const m = (sent && sent.conflicts && sent.conflicts[c]) || null;
+      if (m) rejectedRows[c] = new Set(Object.keys(m));
+    }
+    const back = {};
+    for (const c of COLLS) {
+      for (const r of (changes[c] || [])) {
+        if (r.deleted) continue;
+        // الخانات اللي السيرفر قبلها بس هي اللي بنرجّعها؛ اللي رفضها بتفضل بقيمة السيرفر
+        const srv = (sent && sent.conflicts && sent.conflicts[c] && sent.conflicts[c][String(r.n)]) || null;
+        const rej = (srv && srv._rejected) || [];
+        const row = {n: r.n};
+        let any = false;
+        for (const f of (SYNC_FIELDS[c] || [])) {
+          if (!(f in r) || isBlank(r[f])) continue;
+          if (rej.indexOf(f) >= 0) continue;      // الخانة دي السيرفر رفضها لأنه أحدث
+          row[f] = r[f];
+          any = true;
+        }
+        if (any) (back[c] = back[c] || []).push(row);
+      }
+    }
+    let setFnName = null;
+    if (Object.keys(back).length) {
+      let setFn = 'syncFill';
+      try { if (bridge() && typeof bridge().syncSet === 'function') setFn = 'syncSet'; } catch (err) { /* الأقدم */ }
+      setFnName = setFn;
+      try { call(setFn, JSON.stringify(back)); } catch (err) { console.log('   [setFields fail]', String(err)); }
+    }
+
     // 3-أ) الحذف اللي اتبعت خلاص: نشيل شواهده من التليفون
     if (Object.keys(tombstones).length) {
       try { call('deletedDone', JSON.stringify(tombstones)); } catch (err) { /* مش مشكلة */ }
@@ -566,7 +599,16 @@ async function syncNow() {
     for (const c of COLLS) {
       const m = cancelled[c];
       if (!m) continue;
-      const rows = Object.keys(m).map(k => Object.assign({}, m[k], {n: Number(k)}));
+      const rows = Object.keys(m).map(k => {
+        const src = m[k] || {};
+        const rej = src._rejected || null;
+        const o = {n: Number(k)};
+        if (rej) {
+          for (const f of rej) if (f in src) o[f] = src[f];
+          return Object.keys(o).length > 1 ? o : null;
+        }
+        return Object.assign({}, src, {n: Number(k)});
+      }).filter(Boolean);
       if (rows.length) {
         checkBridge(call('syncApply', JSON.stringify({[c]: rows})), 'استرجاع صف اتلغى حذفه');
       }

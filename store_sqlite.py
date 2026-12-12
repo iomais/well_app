@@ -1283,7 +1283,9 @@ def sync_push(rows, batch=None, app_log=None):
                                 "reason": "أحدث على الكمبيوتر — كمبيوتر %s / تليفون %s" % (s_t, p_t),
                             })
                             del doc[f]
-                            conflicts.setdefault(coll, {})[str(n)] = cur
+                            _rej = dict(cur)
+                            _rej["_rejected"] = sorted(set((conflicts.get(coll, {}).get(str(n)) or {}).get("_rejected", []) + [f]))
+                            conflicts.setdefault(coll, {})[str(n)] = _rej
                         if not doc:
                             continue
 
