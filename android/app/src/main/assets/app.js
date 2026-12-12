@@ -210,6 +210,86 @@ async function saveForm() {
   }
 }
 
+
+/* ---------- الطباعة ---------- */
+function printRows() {
+  const q = $('#q').value.trim().toLowerCase();
+  const vg = $('#vg').value;
+  const st = $('#st').value;
+  return rows.filter(r =>
+    (!st || status(r) === st) &&
+    (!vg || String(r.village ?? '').trim() === vg) &&
+    (!q || SEARCH_KEYS.some(k => String(r[k] ?? '').toLowerCase().includes(q)))
+  );
+}
+
+function printHTML(list) {
+  const d = new Date(), p = x => String(x).padStart(2, '0');
+  const date = p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear();
+  const isAr = v => /[\u0600-\u06FF]/.test(String(v || ''));
+  const cell = (v, cls) => {
+    const t = String(v == null ? '' : v).trim() || '—';
+    const ar = isAr(t);
+    const dir = t === '—' ? 'auto' : (ar ? 'rtl' : 'ltr');
+    const al = t === '—' ? 'c' : (ar ? 'ar' : 'en');
+    return '<td class="' + al + (cls ? ' ' + cls : '') + '" dir="' + dir + '">' + esc(t) + '</td>';
+  };
+  const body = list.map((r, i) => '<tr><td class="c nw">' + (i + 1) + '</td>'
+    + cell(r.well_name) + '<td class="c nw" dir="ltr">' + esc(String(r.well_no || '').trim() || '—') + '</td>'
+    + cell(r.imam) + '<td class="c nw ph" dir="ltr">' + esc(String(r.imam_phone || '').trim() || '—') + '</td>'
+    + cell(r.location, 'long') + '</tr>').join('');
+  return '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>آبار مؤسسة أمة واحدة</title><style>'
+    + '@page{size:A4 portrait;margin:6mm 6mm}'
+    + '*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}'
+    + 'body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;color:#111;background:#fff;margin:0}'
+    + '.phead{text-align:center;margin:0 0 1.2mm}'
+    + 'h1{font-size:12.5pt;margin:0;color:#0F6B57;font-weight:700}'
+    + '.sub{font-size:8.5pt;color:#0F6B57;margin:0.3mm 0 0;font-weight:600}'
+    + '.pmeta{display:flex;justify-content:space-between;font-size:7.5pt;color:#333;margin:0.8mm 0 0;padding-bottom:0.6mm;border-bottom:1.2px solid #0F6B57}'
+    + 'table{width:100%;border-collapse:collapse;font-size:9pt;table-layout:auto}'
+    + 'th,td{border:1px solid #b9c4c0;padding:1px 5px;vertical-align:middle;line-height:1.15}'
+    + 'thead th{background:#0F6B57;color:#fff;font-weight:700;text-align:center;border-color:#0F6B57;white-space:nowrap}'
+    + 'tbody tr:nth-child(even) td{background:#f1f6f4}'
+    + 'tbody tr{break-inside:avoid;page-break-inside:avoid}'
+    + 'td.ar{text-align:right;direction:rtl}'
+    + 'td.en{text-align:left;direction:ltr}'
+    + 'td.c{text-align:center}'
+    + '.nw{width:1%;white-space:nowrap}'
+    + 'td.ph{min-width:31mm}'
+    + 'td.long{overflow-wrap:anywhere}'
+    + '</style></head><body>'
+    + '<div class="phead"><h1>آبار مؤسسة أمة واحدة</h1><div class="sub">كوندوا، دودوما</div>'
+    + '<div class="pmeta"><span>التاريخ: ' + date + '</span><span>عدد الآبار: ' + list.length + '</span></div></div>'
+    + '<table><thead><tr><th>م</th><th>اسم البئر</th><th>رقم البئر</th><th>اسم الإمام</th><th>رقم الإمام</th><th>موقع البئر</th></tr></thead>'
+    + '<tbody>' + body + '</tbody></table></body></html>';
+}
+
+function printFiltered() {
+  const list = printRows();
+  if (!list.length) { alert('لا توجد بيانات للطباعة'); return; }
+  const html = printHTML(list);
+  /* على الأندرويد: الطباعة بنافذة النظام عن طريق الجسر. في المتصفح: نافذة الطباعة العادية. */
+  try {
+    const b = bridge();
+    if (b && typeof b.printHtml === 'function') { b.printHtml(html); return; }
+  } catch (e) { /* مفيش جسر */ }
+  const old = document.getElementById('pframe');
+  if (old) old.remove();
+  const f = document.createElement('iframe');
+  f.id = 'pframe';
+  f.setAttribute('aria-hidden', 'true');
+  f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+  document.body.appendChild(f);
+  const d = f.contentWindow.document;
+  d.open(); d.write(html); d.close();
+  setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) {} }, 400);
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const b = document.getElementById('nav-print');
+  if (b) b.addEventListener('click', printFiltered);
+});
+
 /* ---------- أحداث ---------- */
 
 document.addEventListener('click', e => {

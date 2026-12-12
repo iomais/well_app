@@ -38,6 +38,8 @@ main{max-width:1400px;margin:0 auto;padding:12px 16px 24px}
   border-radius:8px;padding:9px 14px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px}
 .btn.primary{background:var(--brand);border-color:var(--brand);color:#fff}
 .btn:disabled{opacity:.5}
+#nav-print{transition:background .15s ease,transform .1s ease}
+#nav-print:active{transform:scale(.95)}
 
 /* صف الأزرار الثلاثة تحت الشريط */
 .hnav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0 0 10px}

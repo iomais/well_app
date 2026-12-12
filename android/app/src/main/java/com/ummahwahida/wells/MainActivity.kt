@@ -12,6 +12,8 @@ import android.os.Looper
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.content.Context
+import android.print.PrintManager
 import android.widget.Toast
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
@@ -131,6 +133,30 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun save(json: String): String = safe { WellsDb.save(this@MainActivity, json) }
+
+        // ---------- الطباعة ----------
+        // الجافاسكريبت بتبعت HTML الجدول جاهز، وبنطبعه بنافذة الطباعة بتاعة أندرويد
+        // عن طريق WebView مستخفي عشان الورقة تطلع بنفس الشكل بالظبط.
+        @JavascriptInterface
+        fun printHtml(html: String): String = safe {
+            runOnUiThread {
+                val wv = WebView(this@MainActivity)
+                wv.settings.javaScriptEnabled = false
+                wv.webViewClient = object : WebViewClient() {
+                    override fun onPageFinished(view: WebView?, url: String?) {
+                        try {
+                            val pm = getSystemService(Context.PRINT_SERVICE) as PrintManager
+                            val adapter = view?.createPrintDocumentAdapter("آبار مؤسسة أمة واحدة")
+                            if (adapter != null) pm.print("آبار مؤسسة أمة واحدة", adapter, null)
+                        } catch (e: Exception) {
+                            Toast.makeText(this@MainActivity, "تعذّرت الطباعة: " + (e.message ?: ""), Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+                wv.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
+            }
+            "ok"
+        }
 
         // ---------- المخزن ----------
         @JavascriptInterface
