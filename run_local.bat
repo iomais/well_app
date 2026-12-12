@@ -12,6 +12,11 @@ REM ============================================================
 set "PORT=8000"
 set "WELLS_BACKEND=sqlite"
 
+REM ---- Desktop shortcut with the app icon (created once, repaired if broken) ----
+if exist "%~dp0make_shortcut.ps1" (
+  start "" /min powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0make_shortcut.ps1" >nul 2>nul
+)
+
 echo.
 echo === 1) Checking Python ===
 set "PY="
