@@ -206,6 +206,52 @@ function computeFills(local, remote, protect) {
   return {fills, logs, conflicts};
 }
 
+/* تعبئة الفاضي على الكمبيوتر من التليفون (عكس computeFills):
+   أي خانة فاضية على السيرفر والتليفون فيها قيمة بترفع تلقائي في المزامنة العادية.
+   الخانات اللي على السيرفر فيها قيمة مبتتبعتش أبدًا، ومفيش مسح لأي قيمة. */
+function computeUpFills(local, remote, protect) {
+  const out = {};
+  for (const c of COLLS) {
+    const mine = new Map((local[c] || []).map(r => [r.n, r]));
+    const prot = new Set((protect[c] || []).map(r => r.n));
+    for (const r of (remote[c] || [])) {
+      if (!r || !r.n) continue;
+      const L = mine.get(r.n);
+      if (!L || prot.has(r.n)) continue;   // الصفوف اللي اتغيّرت محليًا بتتبعت كاملة أصلًا
+      const row = {n: r.n};
+      let any = false;
+      for (const f of (SYNC_FIELDS[c] || [])) {
+        if (isBlank(L[f])) continue;        // مفيش قيمة على التليفون: مفيش حاجة تترفع
+        if (!isBlank(r[f])) continue;       // السيرفر فيه قيمة: ممنوع نكتب فوقها
+        row[f] = L[f];
+        any = true;
+      }
+      if (any) (out[c] = out[c] || []).push(row);
+    }
+  }
+  return out;
+}
+
+/* ضمّ الخانات اللي هنرفعها لتعمير الفاضي إلى قائمة الرفع، من غير ما نلمس
+   أي قيمة موجودة في صف مرفوع بالفعل */
+function mergeUpFills(changes, upfills) {
+  for (const c of COLLS) {
+    const list = changes[c] = changes[c] || [];
+    for (const r of (upfills[c] || [])) {
+      const found = list.find(x => String(x.n) === String(r.n));
+      if (found) {
+        for (const k of Object.keys(r)) {
+          if (k === 'n') continue;
+          if (!(k in found) || isBlank(found[k])) found[k] = r[k];
+        }
+      } else {
+        list.push(r);
+      }
+    }
+  }
+  return changes;
+}
+
 /* ضمّ قيم التليفون اللي اترفضت قيمة الكمبيوتر في مقابلها إلى اللي هنرفعه */
 function mergeResend(changes, conflicts) {
   for (const c of (conflicts || [])) {
@@ -268,11 +314,54 @@ async function sitePush(changes, batch, log) {
 let syncing = false;
 
 /* رفع كل البيانات من التليفون: بيستخدمه لما بيانات الكمبيوتر تكون قديمة أو ضاعت.
-   كل صف بيتبعت كأنه جديد، والسيرفر بيطابقه بمفتاحه الطبيعي (رقم البئر) فيحدّثه أو يضيفه. */
-async function fullUpload() {
+   كل صف بيتبعت كأنه جديد، والسيرفر بيطابقه بمفتاحه الطبيعي (رقم البئر) فيحدّثه أو يضيفه.
+
+   ملاحظة مهمة: مفيش confirm() ولا alert() هنا خالص. الـWebView في أندرويد
+   مش بيعرضهم من غير WebChromeClient، وكانوا بيرجعوا false من غير ما يبان
+   أي حاجة — فالزرار كان بيقف من غير أي أثر ولا رسالة. التأكيد بقى نافذة
+   جوه الإعدادات، والحالة (جارٍ / تم / فشل + السبب) بتظهر في سطر تحت الزرار. */
+
+/* سطر الحالة جوه نافذة الإعدادات */
+function fullState(msg, kind) {
+  const el = document.getElementById('cfg-full-state');
+  if (!el) return null;
+  el.textContent = msg || '';
+  el.hidden = !msg;
+  el.className = 'cfgstate' + (kind ? ' ' + kind : '');
+  return el;
+}
+
+function openFullConfirm() {
+  const box = document.getElementById('cfg-confirm');
+  if (!box) return;
   const cfg = syncCfg();
-  if (!cfg.url) { openCfg(); toast('يجب تحديد عنوان الكمبيوتر أولًا'); return; }
-  if (!confirm('هيتم رفع كل بيانات التليفون للكمبيوتر واستبدال القيم اللي هناك. متأكد؟')) return;
+  fullState(cfg.url ? '' : 'لازم تحدد عنوان الكمبيوتر الأول.', cfg.url ? '' : 'err');
+  box.hidden = false;
+}
+
+function closeFullConfirm() {
+  const box = document.getElementById('cfg-confirm');
+  if (box) box.hidden = true;
+}
+
+let fullBusy = false;
+
+async function fullUpload() {
+  if (fullBusy) return;
+  const cfg = syncCfg();
+  if (!cfg.url) {
+    fullState('لازم تحدد عنوان الكمبيوتر الأول.', 'err');
+    openCfg();
+    const u = document.getElementById('cfg-url');
+    if (u) setTimeout(() => u.focus(), 60);
+    toast('حدد عنوان الكمبيوتر الأول');
+    return;
+  }
+  closeFullConfirm();
+  fullBusy = true;
+  const btn = document.getElementById('cfg-full');
+  if (btn) { btn.disabled = true; btn.textContent = 'جارٍ الرفع...'; }
+  fullState('جارٍ رفع كل البيانات... استنى لحد ما تظهر النتيجة.', 'run');
   paintSync('جارٍ رفع كل البيانات...');
   try {
     const local = call('syncSnapshot');
@@ -281,6 +370,7 @@ async function fullUpload() {
     for (const c of COLLS) {
       rows[c] = (local[c] || []).map(r => { total++; return Object.assign({}, r, {new: true}); });
     }
+    if (!total) throw new Error('مفيش أي بيانات على التليفون تترفع');
     const batch = 'full' + Date.now();
     const sent = await sitePush(rows, batch, []);
     if (sent && sent.map && Object.keys(sent.map).length) {
@@ -295,13 +385,23 @@ async function fullUpload() {
     shadowSave(nextShadow);
     localStorage.setItem(SYNC_AT, new Date().toISOString());
     paintSync();
-    closeCfg();
-    toast('تم رفع ' + total + ' صف من التليفون');
+    const changed = Number((sent && sent.changed) || 0) || total;
+    fullState('تم رفع ' + changed + ' صف من التليفون للكمبيوتر.', 'ok');
+    toast('تم رفع ' + changed + ' صف من التليفون');
     if (typeof loadWells === 'function') { await loadWells(); if (typeof render === 'function') render(); }
-    if (sent && sent.log && sent.log.length) showSyncLog({batch: batch, ts: batchTime(), rows: sent.log});
+    // نافذة السجل بتتفتح بس لو فيه حاجة محتاجة انتباه (مرفوض/تعارض)،
+    // عشان سطر الحالة «تم رفع N صف» يفضل ظاهر قدام المستخدم بعد الرفع الكامل.
+    if (sent && sent.log && sent.log.some(r => r.status !== 'ok' || r.conflict)) {
+      showSyncLog({batch: batch, ts: batchTime(), rows: sent.log});
+    }
   } catch (e) {
     paintSync();
-    toast(friendlyError(e));
+    const msg = friendlyError(e);
+    fullState('فشل الرفع: ' + msg, 'err');
+    toast('فشل الرفع: ' + msg);
+  } finally {
+    fullBusy = false;
+    if (btn) { btn.disabled = false; btn.textContent = 'رفع كل البيانات من التليفون'; }
   }
 }
 
@@ -345,6 +445,10 @@ async function syncNow() {
 
     // 2-ج) التعارض: قيمة التليفون هي اللي بتفضل، وبترجع تتبعت للسيرفر بعد السحب
     mergeResend(changes, conflicts);
+
+    // 2-د) تعبئة الفاضي على الكمبيوتر من التليفون: خانة فاضية على السيرفر
+    //     والتليفون فيها قيمة بتترفع تلقائي، وبتتسجل في سجل المزامنة
+    mergeUpFills(changes, computeUpFills(local, remote, protectRows(changes)));
 
     // 3) نرفع اللي اتغيّر محلياً (والسجل بيتبعت مع الرفع عشان يتحفظ عند الاتنين)
     let sent = {changed: 0, map: {}, log: []};
@@ -617,6 +721,7 @@ function openCfg() {
 }
 
 function closeCfg() {
+  closeFullConfirm();
   const box = document.getElementById('cfgmodal');
   if (box) box.hidden = true;
 }
@@ -646,7 +751,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (CFG_URL_ONLY_ON_FAILURE) c.style.display = 'none';
   }
   const fu = document.getElementById('cfg-full');
-  if (fu) fu.addEventListener('click', fullUpload);
+  if (fu) fu.addEventListener('click', openFullConfirm);
+  const fyes = document.getElementById('cfg-confirm-yes');
+  if (fyes) fyes.addEventListener('click', fullUpload);
+  const fno = document.getElementById('cfg-confirm-no');
+  if (fno) fno.addEventListener('click', closeFullConfirm);
   const bk = document.getElementById('nav-backup');
   if (bk) bk.addEventListener('click', doBackup);
   const rc = document.getElementById('nav-recovery');

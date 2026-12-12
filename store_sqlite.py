@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""طبقة بيانات بديلة بنفس واجهة store.py، بس على قاعدة SQLite المحلية.
+"""طبقة البيانات: SQLite المحلية (data/wells.db) — نفس واجهة store.py القديم، بس على قاعدة محلية.
 
-دي طبقة البيانات الافتراضية (فايربيز بس لو WELLS_BACKEND=firestore). الهدف: الموقع يشتغل على جهاز واحد
+دي طبقة البيانات الوحيدة دلوقتي (مسار Firestore اتشال خلاص: store.py اتنقل لـ legacy/store_firestore.py). الهدف: الموقع يشتغل على جهاز واحد
 (ويندوز) ويقرأ ويكتب في data/wells.db مباشرة، من غير فايربيز ولا إنترنت.
 
 كل "مستند" في النسخة القديمة بقى صف في جدول، ورقمه n هو نفسه id الصف.
@@ -1010,7 +1010,11 @@ def sync_push(rows, batch=None, app_log=None):
             by_key = {}
             for r in con.execute("select * from %s" % t):
                 d = dict(r)
-                by_key.setdefault(_nkey(coll, d), d["id"])
+                # بنفهرس بالمفتاح الطبيعي الصفوف اللي مفتاحها كامل بس.
+                # الصفوف اللي مفتاحها فاضي (مثلًا قائمة انتظار من غير قرية/حي/تاريخ)
+                # مبتدخلش الفهرس، عشان صفين فاضيين متطابقين مايتدمجوش في صف واحد.
+                if _has_nkey(coll, d):
+                    by_key.setdefault(_nkey(coll, d), d["id"])
             for row in (rows.get(coll) or []):
                 try:
                     n = int(row.get("n") or 0)
@@ -1038,8 +1042,17 @@ def sync_push(rows, batch=None, app_log=None):
                 if row.get("items") is not None and coll in (PUR, ISS):
                     doc["items"] = row.get("items")
                 if row.get("new"):
-                    key = _nkey(coll, row)
-                    same = by_key.get(key)
+                    # الدمج بالمفتاح الطبيعي بشرط إن المفتاح كامل.
+                    # لو المفتاح فاضي (مثلًا صف قائمة انتظار من غير قرية ولا حي ولا تاريخ)
+                    # مفيش دمج خالص: الصف بيتضاف بمعرّف جديد، لأن مفيش حاجة تميّزه عن غيره.
+                    key = _nkey(coll, row) if _has_nkey(coll, row) else None
+                    if key is not None:
+                        same = by_key.get(key)
+                    else:
+                        # مفتاح فاضي: مفيش دمج بالمفتاح خالص. بنطابق برقم الصف نفسه
+                        # (المعرّف الفريد) بدل ما ندمج في صف عشوائي، ولو الرقم مش
+                        # موجود على السيرفر يبقى صف جديد فعلًا.
+                        same = n if _current_row(coll, n) is not None else None
                     if same is not None:
                         before = _current_row(coll, same)
                         _upsert(con, coll, same, doc)
@@ -1050,7 +1063,8 @@ def sync_push(rows, batch=None, app_log=None):
                     else:
                         fresh = _next_id(con, t)
                         _upsert(con, coll, fresh, doc, force_new=True)
-                        by_key[key] = fresh
+                        if key is not None:
+                            by_key[key] = fresh
                         mapping.setdefault(coll, {})[str(n)] = fresh
                         touched.append((coll, fresh))
                         log_rows.extend(_new_row_log(coll, _current_row(coll, fresh) or doc, fields, ts, batch))
@@ -1079,7 +1093,8 @@ def sync_push(rows, batch=None, app_log=None):
                         # مفيش صف بالرقم ولا بالمفتاح: يبقى صف جديد فعلًا
                         fresh = _next_id(con, t)
                         _upsert(con, coll, fresh, doc, force_new=True)
-                        by_key[_nkey(coll, row)] = fresh
+                        if _has_nkey(coll, row):
+                            by_key[_nkey(coll, row)] = fresh
                         mapping.setdefault(coll, {})[str(row.get("n"))] = fresh
                         touched.append((coll, fresh))
                         log_rows.extend(_new_row_log(coll, _current_row(coll, fresh) or doc, fields, ts, batch))
@@ -1125,7 +1140,8 @@ def sync_push(rows, batch=None, app_log=None):
                                 "direction": "up", "status": "ok", "reason": "",
                             })
                     _upsert(con, coll, n, doc)
-                    by_key.setdefault(_nkey(coll, row), n)
+                    if _has_nkey(coll, row):
+                        by_key.setdefault(_nkey(coll, row), n)
                     touched.append((coll, n))
                 changed += 1
         _log_insert(con, log_rows)

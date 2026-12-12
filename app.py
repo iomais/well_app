@@ -1,16 +1,17 @@
-"""تطبيق ويب (Flask + Firestore) لإدارة آبار مؤسسة أمة واحدة - واجهة من اليمين لليسار."""
+"""تطبيق ويب (Flask + قاعدة SQLite محلية) لإدارة آبار مؤسسة أمة واحدة - واجهة من اليمين لليسار."""
 import hashlib, hmac, io, json, os, re, secrets, socket, datetime as dt
 from flask import (Flask, Response, jsonify, redirect, render_template, request,
                    send_file, session, url_for)
 import openpyxl
 
-# اختيار طبقة البيانات: قاعدة SQLite المحلية هي الافتراضي (data/wells.db على نفس الجهاز).
-# فايربيز مش بيتبعت له أي طلب إلا لو WELLS_BACKEND=firestore صريح.
+# طبقة البيانات: قاعدة SQLite المحلية فقط (data/wells.db على نفس الجهاز).
+# مسار Firestore القديم اتشال: store.py اتنقل لمجلد legacy/ ومش بيتحمّل هنا خالص.
+# لو WELLS_BACKEND=firestore لسه موجود في البيئة بنتجاهله ونطبع تنبيه، عشان التطبيق مايقفش.
 BACKEND = os.environ.get("WELLS_BACKEND", "sqlite").strip().lower()
 if BACKEND == "firestore":
-    import store  # noqa: E402
-else:
-    import store_sqlite as store  # noqa: E402
+    print("[تنبيه] WELLS_BACKEND=firestore اتشال من التطبيق — شغال على قاعدة SQLite المحلية.")
+    BACKEND = "sqlite"
+import store_sqlite as store  # noqa: E402
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 DB = os.path.join(BASE, "data", "wells.db")          # القاعدة القديمة: للترحيل والنسخ بس

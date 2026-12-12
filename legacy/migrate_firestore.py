@@ -1,18 +1,24 @@
 # -*- coding: utf-8 -*-
+# ==========================================================================
+# سكربت قديم (legacy) — مش جزء من التطبيق ومش بيتنفذ مع تشغيل الموقع.
+# كان بيترحّل بيانات wells.db إلى Firestore مرة واحدة قبل ما نرجع لـ SQLite.
+# اتنقل هنا مع store_firestore.py عشان يبقى واضح إنه تاريخ مش كود شغال.
+# للاستخدام (لو احتاجتوه يومًا): python legacy/migrate_firestore.py
+# ==========================================================================
 """ترحيل مرة واحدة من wells.db (SQLite) إلى Firestore.
 
 بيستخدم نفس أرقام الصفوف القديمة (id) كحقل n، ومفتاح المستند ثابت
 (well-12, item-3, purch-1, issue-2, wait-4) عشان لو اتعاد الترحيل
 مايعملش نسخ مكررة.
 
-    python migrate.py            # ترحيل
-    python migrate.py --wipe     # يفضّي المجموعات الأول وبعدين يرحّل
+    python legacy/migrate_firestore.py          # ترحيل
+    python legacy/migrate_firestore.py --wipe   # يفضّي المجموعات الأول وبعدين يرحّل
 """
 import os
 import sqlite3
 import sys
 
-import store
+import store_firestore as store
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 DB = os.path.join(BASE, "data", "wells.db")

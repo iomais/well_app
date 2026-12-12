@@ -2,6 +2,7 @@ package com.ummahwahida.wells
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Location
@@ -14,6 +15,8 @@ import android.os.Bundle
 import android.widget.Toast
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
+import android.webkit.JsResult
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -63,6 +66,33 @@ class MainActivity : Activity() {
                 }
             }
             addJavascriptInterface(Bridge(), "AndroidData")
+
+            // لازم WebChromeClient عشان confirm() و alert() يشتغلوا.
+            // من غيره الـWebView بيرجّع false من غير ما يعرض أي حاجة، وأي زرار
+            // معتمد عليهم (زي «رفع كل البيانات») بيبقى من غير أي أثر.
+            webChromeClient = object : WebChromeClient() {
+                override fun onJsAlert(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
+                    if (message == null || result == null) return false
+                    AlertDialog.Builder(this@MainActivity)
+                        .setMessage(message)
+                        .setPositiveButton("حسنًا") { _, _ -> result.confirm() }
+                        .setOnCancelListener { result.cancel() }
+                        .show()
+                    return true
+                }
+
+                override fun onJsConfirm(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
+                    if (message == null || result == null) return false
+                    AlertDialog.Builder(this@MainActivity)
+                        .setMessage(message)
+                        .setPositiveButton("موافق") { _, _ -> result.confirm() }
+                        .setNegativeButton("إلغاء") { _, _ -> result.cancel() }
+                        .setOnCancelListener { result.cancel() }
+                        .show()
+                    return true
+                }
+            }
+
             loadUrl("file:///android_asset/index.html")
         }
         setContentView(web)

@@ -1,18 +1,12 @@
 # -*- coding: utf-8 -*-
-"""مخزن خامات الآبار: نفس منطق سكربت سطح المكتب، بس البيانات في Firestore."""
+"""مخزن خامات الآبار: نفس منطق سكربت سطح المكتب، بس البيانات في قاعدة SQLite المحلية."""
 import math
 import re
 
 from flask import Blueprint, jsonify, render_template, request
 
-import os
-
-# نفس اختيار طبقة البيانات اللي في app.py: SQLite محلي افتراضيًا،
-# وفايربيز بس لو WELLS_BACKEND=firestore.
-if os.environ.get("WELLS_BACKEND", "sqlite").strip().lower() == "firestore":
-    import store  # noqa: E402
-else:
-    import store_sqlite as store  # noqa: E402
+# طبقة البيانات: SQLite المحلية بس (مسار Firestore القديم اتشال واتنقل لمجلد legacy/).
+import store_sqlite as store  # noqa: E402
 
 bp = Blueprint("inventory", __name__)
 
