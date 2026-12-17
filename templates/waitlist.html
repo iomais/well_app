@@ -6,6 +6,7 @@
 <title>قائمة الانتظار - آبار مؤسسة أمة واحدة</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/datepick.css">
 <style>
 :root{--bg:#f4f6f5;--card:#fff;--ink:#17302a;--mute:#66796f;--line:#dfe6e2;--brand:#0f6b57;--brand2:#0b5646;--warn:#b7791f;--bad:#b83a3a;--ok:#1f8a5b}
 @media (prefers-color-scheme:dark){:root{--bg:#0f1a17;--card:#17251f;--ink:#e6f0ec;--mute:#93a79d;--line:#2a3d35;--brand:#2fae8f;--brand2:#3cc4a3}}
@@ -72,7 +73,7 @@ td.n{max-width:220px}
     <div class="form">
       <label>اسم القرية *<input name="village" required></label>
       <label>اسم الحي<input name="area"></label>
-      <label>تاريخ الزيارة<input name="visit_date" type="date"></label>
+      <label>تاريخ الزيارة<span id="visit_date_box"></span></label>
       <label>مَن قام بالزيارة<input name="visited_by"></label>
       <label>اسم المرشد<input name="guide_name"></label>
       <label>رقم هاتف المرشد<input name="guide_phone" dir="ltr" style="text-align:right"></label>
@@ -86,6 +87,7 @@ td.n{max-width:220px}
     <tbody id="body"></tbody>
   </table><div id="none" class="empty" hidden>القائمة فارغة.</div></div>
 </main>
+<script src="/static/datepick.js"></script>
 <script>
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -101,12 +103,14 @@ async function load(){
     const ph=x=>x?`<a class="ltr" href="tel:${esc(x)}">${esc(x)}</a>`:dash;
     return `<tr class="${done?'done':''}"><td class="c">${r.priority!=null?`<span class="pr">${r.priority}</span>`:dash}</td><td><b>${esc(r.village)}</b></td><td>${v(r.area)}</td><td>${r.visit_date?`<span class="ltr">${esc(fmtDate(r.visit_date))}</span>`:dash}</td><td>${v(r.visited_by)}</td><td>${v(r.guide_name)}</td><td>${ph(r.guide_phone)}</td><td class="n">${v(r.notes)}</td><td class="c">${done?`<span class="badge" title="${esc(r.converted_at)}">اتحولت${r.well_name?' - '+esc(r.well_name):''}</span>`:`<a class="btn primary" href="/?from_wait=${r.id}">بدء العمل</a>`}</td></tr>`}).join('')}
 $('#f').addEventListener('submit',async e=>{e.preventDefault();
+  if(DatePick.check($('#f'))){msg('صيغة التاريخ غير صحيحة — اختر التاريخ من التقويم.',false);return}
   const body=Object.fromEntries(new FormData($('#f')));
   ['village','area','imam'].forEach(k=>{ if(body[k]) body[k]=String(body[k]).toUpperCase() });
   const r=await fetch('/api/waitlist',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   const j=await r.json().catch(()=>({}));
   if(!r.ok){msg(j.error||'خطأ',false);return}
-  $('#f').reset();msg('اتضافت للقائمة');load()});
+  $('#f').reset();$('#visit_date_box').innerHTML=DatePick.html('visit_date','');msg('اتضافت للقائمة');load()});
+$('#visit_date_box').innerHTML=DatePick.html('visit_date','');
 load();
 
 // كابيتال لحظي في خانات الأسماء
