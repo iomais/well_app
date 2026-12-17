@@ -231,22 +231,54 @@ function printRows() {
   );
 }
 
+const P_HEADS = ['م', 'اسم البئر', 'رقم البئر', 'اسم القرية', 'اسم الحي', 'اسم الإمام', 'رقم الإمام', 'موقع البئر'];
+const P_BASE = [9, 9, 9, 9, 9, 9, 9, 7];           /* حجم الخط الأساسي لكل عمود */
+const P_W = 200 * 96 / 25.4;                       /* عرض منطقة الطباعة: 200 مم */
+const P_MIN = 4;                                   /* أصغر حجم خط مسموح */
+function pMeasure() {
+  const cv = document.createElement('canvas'), ctx = cv.getContext('2d');
+  return (t, pt, bold) => { ctx.font = (bold ? '700 ' : '') + pt + 'pt "Segoe UI",Tahoma,Arial,sans-serif'; return ctx.measureText(t).width; };
+}
+/* نسب عرض الأعمدة: بعرض المحتوى الطبيعي، والأعمدة الواسعة بس هي اللي تتقلّص عند الحاجة */
+function pShares(nat, mins) {
+  let w = nat.slice();
+  for (let it = 0; it < 8; it++) {
+    const sum = w.reduce((a, b) => a + b, 0);
+    if (sum <= P_W) break;
+    const slack = w.map((x, i) => Math.max(0, x - mins[i]));
+    const tot = slack.reduce((a, b) => a + b, 0);
+    if (tot <= 0) break;
+    const over = Math.min(1, (sum - P_W) / tot);
+    w = w.map((x, i) => x - slack[i] * over);
+  }
+  const sum = w.reduce((a, b) => a + b, 0);
+  return w.map(x => Math.round(x / sum * 10000) / 100);
+}
+/* يصغّر خط النص بالقدر اللي يخليه يدخل في عرض الخلية، من غير ما يزيد ارتفاع السطر */
+function pFit(measure, text, base, avail) {
+  const w0 = measure(text, base);
+  if (w0 <= avail) return { size: base, clip: false };
+  let s = Math.max(P_MIN, base * avail / w0);
+  while (s > P_MIN && measure(text, s) > avail) s = Math.max(P_MIN, s - 0.1);
+  return { size: Math.round(s * 100) / 100, clip: measure(text, s) > avail };
+}
 function printHTML(list) {
   const d = new Date(), p = x => String(x).padStart(2, '0');
   const date = p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear();
   const isAr = v => /[\u0600-\u06FF]/.test(String(v || ''));
-  const cell = (v, cls) => {
-    const t = String(v == null ? '' : v).trim() || '—';
-    const ar = isAr(t);
-    const dir = t === '—' ? 'auto' : (ar ? 'rtl' : 'ltr');
-    const al = t === '—' ? 'c' : (ar ? 'ar' : 'en');
-    return '<td class="' + al + (cls ? ' ' + cls : '') + '" dir="' + dir + '">' + esc(t) + '</td>';
+  const measure = pMeasure();
+  const txt = v => { const t = String(v == null ? '' : v).trim(); return t || '—'; };
+  const cells = list.map((r, i) => [String(i + 1), txt(r.well_name), txt(r.well_no), txt(r.village), txt(r.area), txt(r.imam), txt(r.imam_phone), txt(locText(r.location))]);
+  const mins = P_HEADS.map(h => measure(h, 9, true) + 14);
+  const nat = mins.map((m, ci) => cells.reduce((w, c) => c[ci] === '—' ? w : Math.max(w, measure(c[ci], P_BASE[ci]) + 14), m));
+  const shares = pShares(nat, mins), avail = shares.map(s => s / 100 * P_W - 14);
+  const td = (t, ci) => {
+    const ar = isAr(t), dir = t === '—' ? 'auto' : (ar ? 'rtl' : 'ltr'), al = t === '—' ? 'c' : (ar ? 'ar' : 'en');
+    const f = pFit(measure, t, P_BASE[ci], avail[ci]);
+    return '<td class="' + al + (f.clip ? ' clip' : '') + '" dir="' + dir + '" style="font-size:' + f.size + 'pt">' + esc(t) + '</td>';
   };
-  const body = list.map((r, i) => '<tr><td class="c nw">' + (i + 1) + '</td>'
-    + cell(r.well_name) + '<td class="c nw" dir="ltr">' + esc(String(r.well_no || '').trim() || '—') + '</td>'
-    + cell(r.village) + cell(r.area)
-    + cell(r.imam) + '<td class="c nw ph" dir="ltr">' + esc(String(r.imam_phone || '').trim() || '—') + '</td>'
-    + cell(locText(r.location), 'long') + '</tr>').join('');
+  const body = cells.map(c => '<tr>' + c.map((t, ci) => td(t, ci)).join('') + '</tr>').join('');
+  const heads = P_HEADS.map((h, ci) => '<th style="font-size:' + pFit(measure, h, 9, avail[ci]).size + 'pt">' + h + '</th>').join('');
   return '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>آبار مؤسسة أمة واحدة</title><style>'
     + '@page{size:A4 portrait;margin:6mm 5mm}'
     + '*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}'
@@ -255,20 +287,19 @@ function printHTML(list) {
     + 'h1{font-size:12.5pt;margin:0;color:#0F6B57;font-weight:700}'
     + '.sub{font-size:8.5pt;color:#0F6B57;margin:0.3mm 0 0;font-weight:600}'
     + '.pmeta{display:flex;justify-content:space-between;font-size:7.5pt;color:#333;margin:0.8mm 0 0;padding-bottom:0.6mm;border-bottom:1.2px solid #0F6B57}'
-    + 'table{width:100%;border-collapse:collapse;font-size:9pt;table-layout:auto}'
-    + 'th,td{border:1px solid #b9c4c0;padding:1px 5px;vertical-align:middle;line-height:1.15}'
-    + 'thead th{background:#0F6B57;color:#fff;font-weight:700;text-align:center;border-color:#0F6B57;white-space:nowrap}'
+    + 'table{width:100%;border-collapse:collapse;font-size:9pt;table-layout:fixed}'
+    + 'th,td{border:1px solid #b9c4c0;padding:1px 5px;vertical-align:middle;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+    + 'thead th{background:#0F6B57;color:#fff;font-weight:700;text-align:center;border-color:#0F6B57}'
     + 'tbody tr:nth-child(even) td{background:#f1f6f4}'
     + 'tbody tr{break-inside:avoid;page-break-inside:avoid}'
     + 'td.ar{text-align:right;direction:rtl}'
     + 'td.en{text-align:left;direction:ltr}'
     + 'td.c{text-align:center}'
-    + '.nw{width:1%;white-space:nowrap}'
-    + 'td.long{white-space:nowrap;font-size:7pt}'
+    + '.clip{text-overflow:ellipsis}'
     + '</style></head><body>'
     + '<div class="phead"><h1>آبار مؤسسة أمة واحدة</h1><div class="sub">كوندوا، دودوما</div>'
     + '<div class="pmeta"><span>التاريخ: ' + date + '</span><span>عدد الآبار: ' + list.length + '</span></div></div>'
-    + '<table><thead><tr><th>م</th><th>اسم البئر</th><th>رقم البئر</th><th>اسم القرية</th><th>اسم الحي</th><th>اسم الإمام</th><th>رقم الإمام</th><th>موقع البئر</th></tr></thead>'
+    + '<table><colgroup>' + shares.map(s => '<col style="width:' + s + '%">').join('') + '</colgroup><thead><tr>' + heads + '</tr></thead>'
     + '<tbody>' + body + '</tbody></table></body></html>';
 }
 
