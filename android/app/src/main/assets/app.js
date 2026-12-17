@@ -140,12 +140,14 @@ function openForm(row, fromWaitId) {
   $('#fields').innerHTML = FIELDS.map(([key, label, type, cls]) => {
     const v = row && !blank(row[key]) ? esc(row[key]) : '';
     const extra = cls === 'ltr' ? ' dir="ltr"' : '';
-    // منتقي تاريخ؛ ولو القيمة القديمة مش ISO بنرجّعها خانة نص عشان ما نضيّعهاش
-    const t = (type === 'date' && v && !ISO_DATE.test(String(row[key]).trim())) ? 'text' : type;
+    // منتقي التاريخ بتاعنا: بيعرض dd/mm/yyyy، والقيمة المخزنة تفضل ISO (أي نص قديم بيظهر زي ما هو)
+    if (type === 'date') {
+      return `<div class="fld"><label for="f_${key}">${label}</label>${DatePick.html(key, row && !blank(row[key]) ? row[key] : '', 'f_' + key)}</div>`;
+    }
     if (type === 'textarea') {
       return `<div class="fld full"><label for="f_${key}">${label}</label><textarea id="f_${key}" name="${key}" placeholder="ملاحظات عن البئر...">${v}</textarea></div>`;
     }
-    return `<div class="fld"><label for="f_${key}">${label}</label><input id="f_${key}" name="${key}" type="${t}" value="${v}"${extra}></div>`;
+    return `<div class="fld"><label for="f_${key}">${label}</label><input id="f_${key}" name="${key}" type="${type}" value="${v}"${extra}></div>`;
   }).join('');
   bindUpper($('#form'));
   const del = $('#fdel');
@@ -174,6 +176,7 @@ function collect() {
 }
 
 async function saveForm() {
+  if (DatePick.check($('#form'))) { toast('صيغة التاريخ غير صحيحة — اختر التاريخ من التقويم.'); return; }
   const data = collect();
   if (!bridge() || typeof bridge().save !== 'function') {
     toast('الحفظ غير متاح هنا');

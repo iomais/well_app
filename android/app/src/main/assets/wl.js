@@ -20,6 +20,9 @@ function buildWlForm() {
     }
     const extra = cls === 'ltr' ? ' dir="ltr"' : '';
     const minmax = type === 'number' ? ' min="1" max="10" step="1"' : '';
+    if (type === 'date') {
+      return `<div class="fld"><label for="wl_${k}">${label}${cls === 'req' ? ' *' : ''}</label>${DatePick.html(k, '', 'wl_' + k)}</div>`;
+    }
     return `<div class="fld"><label for="wl_${k}">${label}${cls === 'req' ? ' *' : ''}</label><input id="wl_${k}" type="${type}"${extra}${minmax}></div>`;
   }).join('');
 }
@@ -63,6 +66,7 @@ function refreshWaitlist() {
 }
 
 function addWait() {
+  if (DatePick.check($('#wlfields'))) { toast('صيغة التاريخ غير صحيحة — اختر التاريخ من التقويم.'); return; }
   const body = {};
   WLF.forEach(([k]) => { body[k] = upText(k, ($('#wl_' + k).value || '').trim()); });
   if (!body.village) { toast('اسم القرية مطلوب.'); return; }
@@ -73,7 +77,8 @@ function addWait() {
   try {
     call('waitAdd', JSON.stringify(body));
     toast('تمت الإضافة إلى القائمة ✓');
-    WLF.forEach(([k]) => { $('#wl_' + k).value = ''; });
+    WLF.forEach(([k]) => { const el = $('#wl_' + k); if (el) el.value = ''; });
+    document.querySelectorAll('#wlfields .dp').forEach(el => DatePick.reset(el));
     closeScreen('wlform');
     refreshWaitlist();
   } catch (e) { toast(e.message); }
