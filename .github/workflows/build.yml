@@ -1,0 +1,90 @@
+name: بناء النسخة (أندرويد + الكمبيوتر)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    name: تطبيق أندرويد (APK)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: تجهيز Android SDK
+        run: |
+          echo "sdk.dir=$ANDROID_HOME" > android/local.properties
+          if [ ! -d "$ANDROID_HOME/platforms/android-35" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-35" "build-tools;35.0.0" > /dev/null
+          fi
+
+      - name: بناء APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+  desktop:
+    name: نسخة الكمبيوتر (زيب)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: تجهيز الزيب
+        run: |
+          mkdir -p dist/well_app
+          rsync -a --exclude '.git' --exclude '.github' --exclude 'android' --exclude 'dist' ./ dist/well_app/
+          cd dist && zip -r well_app-19-windows.zip well_app
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop
+          path: dist/well_app-19-windows.zip
+          if-no-files-found: error
+
+  release:
+    name: نشر النسخة
+    needs: [android, desktop]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+
+      - name: ترتيب الملفات
+        run: |
+          mkdir -p rel
+          cp assets/apk/app-debug.apk rel/well_app-19.apk
+          cp assets/desktop/well_app-19-windows.zip rel/well_app-19-windows.zip
+          ls -l rel
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v19
+          name: 'النسخة 19: مزامنة أوقات تعديل الخانات + نسخة الكمبيوتر'
+          body: |
+            - تسجيل وقت تعديل كل خانة على الموقع وعلى التليفون، عشان المزامنة تعرف مين الأحدث.
+            - الصفوف الجديدة اللي بتتضاف على التليفون بتترفع لوحدها وتاخد رقمها من الكمبيوتر.
+            - ترتيب نقل الأرقام على خطوتين عشان رقم جديد ما يخبطش في صف لسه ما اتنقلش.
+            - نسخة الكمبيوتر (زيب): فك الضغط وشغّل run_local.bat جوه مجلد well_app.
+            - التطبيق متوقّع عليه debug زي نسخة 18، فلو مش اتسطّب فوق القديم امسح القديم الأول.
+          files: |
+            rel/well_app-19.apk
+            rel/well_app-19-windows.zip
