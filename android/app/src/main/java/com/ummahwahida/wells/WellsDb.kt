@@ -458,6 +458,16 @@ object WellsDb {
         return "{}"
     }
 
+    /** يسجّل وقت تعديل خانات اتغيّرت على التليفون. */
+    private fun touch(db: SQLiteDatabase, table: String, id: Int, vararg fields: String) {
+        val old = db.rawQuery("SELECT ifnull(ftimes,'{}') FROM $table WHERE id=?", arrayOf(id.toString()))
+            .use { c -> if (c.moveToNext()) c.getString(0) else null } ?: return
+        val ft = try { JSONObject(old) } catch (e: Exception) { JSONObject() }
+        val ts = isoNow()
+        for (f in fields) ft.put(f, ts)
+        db.execSQL("UPDATE $table SET ftimes=? WHERE id=?", arrayOf<Any?>(ft.toString(), id))
+    }
+
     private fun exists(db: SQLiteDatabase, id: Int): Boolean =
         db.rawQuery("SELECT 1 FROM wells WHERE id=?", arrayOf(id.toString())).use { it.moveToNext() }
 
@@ -578,6 +588,7 @@ object WellsDb {
             db.rawQuery("SELECT 1 FROM inv_items WHERE id=?", arrayOf(id.toString())).use { c ->
                 if (!c.moveToNext()) return err("الصنف غير موجود.")
             }
+            touch(db, "inv_items", id, "price")
         }
         return ok()
     }
@@ -634,6 +645,7 @@ object WellsDb {
             val pid = db.rawQuery("SELECT last_insert_rowid()", null).use { c -> c.moveToNext(); c.getInt(0) }
             for ((it, qty, cost) in bought) {
                 db.execSQL("UPDATE inv_items SET stock=? WHERE id=?", arrayOf<Any?>(store(it.stock + qty), it.id))
+                touch(db, "inv_items", it.id, "stock")
                 if (partial) {
                     db.execSQL(
                         "INSERT INTO inv_purchase_items (purchase_id,item_id,name_ar,unit,qty,cost) VALUES (?,?,?,?,?,?)",
@@ -710,6 +722,7 @@ object WellsDb {
                         "UPDATE inv_items SET stock=? WHERE id=?",
                         arrayOf<Any?>(if (kotlin.math.abs(left) < 1e-9) 0.0 else left, it.id)
                     )
+                    touch(db, "inv_items", it.id, "stock")
                 }
                 db.execSQL(
                     "INSERT INTO inv_issue_items (issue_id,item_id,name_ar,name_en,unit,qty,source,cost) VALUES (?,?,?,?,?,?,?,?)",
@@ -799,6 +812,7 @@ object WellsDb {
             )
             val changed = db.rawQuery("SELECT changes()", null).use { c -> c.moveToNext(); c.getInt(0) }
             if (changed == 0) return err("السطر متحول قبل كده أو غير موجود.")
+            touch(db, "waitlist", wid, "well_id", "converted_at")
         }
         return ok()
     }

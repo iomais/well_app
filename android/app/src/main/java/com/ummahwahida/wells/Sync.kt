@@ -426,6 +426,16 @@ object Sync {
                         changed++
                     }
                 }
+                // أوقات الخانات تنزل مع الصف (INSERT OR REPLACE بيمسحها)
+                for ((coll, table) in FILL_TABLES) {
+                    val arr = d.optJSONArray(coll) ?: continue
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        val ft = o.optString("ftimes", "")
+                        if (o.optBoolean("deleted", false) || ft.isEmpty()) continue
+                        db.execSQL("UPDATE $table SET ftimes=? WHERE id=?", arrayOf<Any?>(ft, o.optInt("n", 0)))
+                    }
+                }
                 db.setTransactionSuccessful()
             } finally {
                 db.endTransaction()
@@ -447,10 +457,14 @@ object Sync {
             try {
                 for ((coll, table) in tables) {
                     val m = d.optJSONObject(coll) ?: continue
+                    val moves = ArrayList<Pair<Int, Int>>()
                     for (oldKey in m.keys()) {
-                        val oldN = oldKey.toIntOrNull() ?: continue
-                        val newN = m.optInt(oldKey, 0)
-                        if (newN <= 0 || newN == oldN) continue
+                        val o = oldKey.toIntOrNull() ?: continue
+                        val x = m.optInt(oldKey, 0)
+                        if (x > 0 && x != o) moves.add(o to x)
+                    }
+                    // على خطوتين (رقم مؤقت سالب) عشان رقم جديد ما يخبطش في صف لسه ما اتنقلش
+                    for ((oldN, newN) in moves.map { it.first to -it.second } + moves.map { -it.second to it.second }) {
                         db.execSQL("UPDATE $table SET id=? WHERE id=?", arrayOf<Any?>(newN, oldN))
                         if (coll == "purchases") {
                             db.execSQL("UPDATE inv_purchase_items SET purchase_id=? WHERE purchase_id=?", arrayOf<Any?>(newN, oldN))
