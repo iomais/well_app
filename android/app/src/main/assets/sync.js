@@ -3,6 +3,7 @@
    ويرفع اللي اتغيّر محلياً. مفيش أي سيرفر على النت ولا مفاتيح جوه التطبيق. */
 
 const SYNC_SHADOW = 'wells.sync.shadow';   // شكل الداتا آخر مرة اتزامنت
+const SYNC_MERGE = 'wells.sync.merge';     // جمع رصيد لسه ما اتأكدش إنه اتحفظ
 const SYNC_AT = 'wells.sync.at';           // وقت آخر مزامنة ناجحة
 const SYNC_URL = 'wells.sync.url';         // عنوان الموقع
 const SYNC_TOKEN = 'wells.sync.token';     // توكن المزامنة
@@ -83,6 +84,109 @@ function localChanges(local, shadow) {
       .map(r => (old[r.n] ? r : Object.assign({}, r, {new: true})));
   }
   return out;
+}
+
+/* المفتاح الطبيعي: بيه نعرف إن صف التليفون وصف الكمبيوتر هما نفس الحاجة (نفس قاعدة السيرفر) */
+const NKEYS = {
+  waitlist: ['village', 'area', 'visit_date'], inventory: ['name_ar', 'name_en'],
+  purchases: ['date', 'supplier', 'note'], issues: ['well_id', 'date', 'contractor']
+};
+function sameThing(coll, a, b) {
+  if (!a || !b) return false;
+  const eq = f => String(a[f] == null ? '' : a[f]).trim() === String(b[f] == null ? '' : b[f]).trim();
+  if (coll === 'wells') {
+    return isBlank(a.well_no) ? (!isBlank(a.village) && eq('village') && eq('well_name')) : eq('well_no');
+  }
+  const total = {purchases: 'total_cost', issues: 'org_cost'}[coll];
+  return NKEYS[coll].some(f => !isBlank(a[f])) && NKEYS[coll].every(eq)
+    && (!total || normScalar(a[total]) === normScalar(b[total]));
+}
+
+/* الصفوف الجديدة على التليفون بتترفع لوحدها الأول وتاخد أرقامها من الكمبيوتر،
+   عشان بئرين مختلفين بنفس الرقم ما يتلخبطوش في بعض. */
+async function pushNewRows(local, shadow, remote, batch) {
+  const rows = {};
+  for (const c of COLLS) {
+    const theirs = new Map((remote[c] || []).map(r => [r.n, r]));
+    rows[c] = (local[c] || [])
+      .filter(r => !r.deleted && !(shadow[c] || {})[r.n] && !sameThing(c, r, theirs.get(r.n)))
+      .map(r => Object.assign({}, r, {new: true}));
+  }
+  if (!anyChanges(rows)) return null;
+  const sent = await sitePush(rows, batch, []);
+  const map = (sent && sent.map) || {};
+  if (Object.keys(map).length) checkBridge(call('syncRemap', JSON.stringify(map)), 'ترقيم الصفوف الجديدة');
+  const after = call('syncSnapshot');
+  for (const c of COLLS) {
+    const ids = new Set(rows[c].map(r => Number((map[c] || {})[r.n] || r.n)));
+    shadow[c] = shadow[c] || {};
+    for (const r of (after[c] || [])) if (ids.has(r.n)) shadow[c][r.n] = r;
+  }
+  shadowSave(shadow);
+  return sent;
+}
+
+/* رصيد اتجمع: الـshadow بياخد رصيد الكمبيوتر بس لو الرصيد المجموع اتحفظ فعلًا على التليفون.
+   بتتنده بعد الحفظ، وكمان أول المزامنة الجاية لو التطبيق وقف في النص. */
+function settleMerges(shadow) {
+  let merges = [];
+  try { merges = JSON.parse(localStorage.getItem(SYNC_MERGE) || '[]') || []; } catch (e) { merges = []; }
+  if (!merges.length) return;
+  const items = new Map((call('syncSnapshot').inventory || []).map(r => [r.n, r]));
+  for (const m of merges) {
+    const L = items.get(m.n), S = (shadow.inventory || {})[m.n];
+    if (L && S && canon(L.stock) === canon(m.value)) S.stock = m.base;
+  }
+  shadowSave(shadow);
+  localStorage.removeItem(SYNC_MERGE);
+}
+
+/* مقارنة تلات نسخ: التليفون والكمبيوتر وآخر مزامنة (shadow).
+   - اتغيّرت على الكمبيوتر بس: ناخد قيمة الكمبيوتر.
+   - اتغيّرت على التليفون بس: تترفع بوقت جديد عشان السيرفر يقبلها.
+   - رصيد المخزن لو اتغيّر على الاتنين: نجمع الحركتين.
+   بتعدّل local و changes. */
+function reconcile(local, remote, shadow, changes) {
+  const fills = {}, logs = [], merges = [];
+  const now = new Date().toISOString().slice(0, 19);
+  const touch = (row, f) => {
+    let m = {};
+    try { m = JSON.parse(row.ftimes || '{}') || {}; } catch (e) { m = {}; }
+    m[f] = now;
+    row.ftimes = JSON.stringify(m);
+  };
+  for (const c of COLLS) {
+    const theirs = new Map((remote[c] || []).map(r => [r.n, r]));
+    for (const L of (local[c] || [])) {
+      const R = theirs.get(L.n), S = (shadow[c] || {})[L.n];
+      if (!R || !S || R.deleted || L.deleted) continue;
+      const row = {n: L.n};
+      const mine = (changes[c] || []).filter(x => x.n === L.n);
+      for (const f of SYNC_FIELDS[c]) {
+        if (isBlank(R[f]) || canon(L[f]) === canon(R[f])) continue;
+        const phone = canon(L[f]) !== canon(S[f]), pc = canon(R[f]) !== canon(S[f]);
+        if (phone && !pc) {
+          for (const x of [L].concat(mine)) touch(x, f);
+          continue;
+        }
+        if (!pc) continue;
+        let value = R[f];
+        const stock = phone && c === 'inventory' && f === 'stock';
+        if (stock) {
+          value = Math.round((Number(R[f]) + Number(L[f]) - Number(S[f])) * 1e6) / 1e6;
+          merges.push({n: L.n, value: value, base: R[f]});
+        } else if (phone) continue;   // اتغيّرت على الاتنين: الوقت الأحدث يكسب
+        logs.push({coll: c, title: rowTitle(c, L), field: FIELD_LABELS[f] || f,
+          old: isBlank(L[f]) ? '' : String(L[f]), new: String(value), direction: 'down', status: 'ok',
+          reason: stock ? 'اتجمعت حركة التليفون مع حركة الكمبيوتر' : ''});
+        row[f] = L[f] = value;
+        for (const x of mine) { x[f] = value; if (stock) touch(x, f); }
+        if (stock) touch(L, f);
+      }
+      if (Object.keys(row).length > 1) (fills[c] = fills[c] || []).push(row);
+    }
+  }
+  return {fills, logs, merges};
 }
 
 /* الصفوف اللي لازم نحميها من نسخة السيرفر: أي صف اتغيّر محلياً.
@@ -502,14 +606,30 @@ async function syncNow() {
   paintSync('جارٍ المزامنة...');
   try {
     const batch = 'b' + Date.now();
-    const local = call('syncSnapshot');
     const shadow = shadowLoad();
+    settleMerges(shadow);
+
+    // 0) الجديد على التليفون يترفع الأول وياخد رقمه
+    const first = await pushNewRows(call('syncSnapshot'), shadow, await sitePull(), batch);
+    const local = call('syncSnapshot');
 
     // 1) التغييرات المحلية الأول (مقارنة بآخر مزامنة) — قبل السحب
     const changes = localChanges(local, shadow);
 
     // 2) نسحب
     const remote = await sitePull();
+    for (const c of COLLS) {
+      const theirs = new Map((remote[c] || []).map(r => [r.n, r]));
+      for (const r of changes[c]) if (r.new && sameThing(c, r, theirs.get(r.n))) delete r.new;
+    }
+
+    // 2-0) مقارنة خانة بخانة مع آخر مزامنة
+    const pcEdits = reconcile(local, remote, shadow, changes);
+    if (anyChanges(pcEdits.fills)) {
+      localStorage.setItem(SYNC_MERGE, JSON.stringify(pcEdits.merges));
+      checkBridge(call('syncSet', JSON.stringify(pcEdits.fills)), 'تطبيق تعديلات الكمبيوتر');
+      settleMerges(shadow);
+    }
 
     // 2-أ) الآبار الجديدة اللي على الكمبيوتر ولسه مش على التليفون
     const fresh = newRemoteRows(local, remote);
@@ -550,7 +670,7 @@ async function syncNow() {
         if (r.deleted) (tombstones[c] = tombstones[c] || []).push(r.n);
       }
     }
-    const pullLogs = fillLogs.concat(dels.logs || []);
+    const pullLogs = fillLogs.concat(pcEdits.logs, dels.logs || []);
     sent = await sitePush(changes, batch, pullLogs);
     if (sent && sent.map && Object.keys(sent.map).length) {
       checkBridge(call('syncRemap', JSON.stringify(sent.map)), 'ترقيم الصفوف الجديدة');
@@ -627,8 +747,8 @@ async function syncNow() {
     paintSync();
     if (typeof loadWells === 'function') { await loadWells(); if (typeof render === 'function') render(); }
 
-    const entries = (sent && sent.log) || pullLogs || [];
-    const changedCount = Number((sent && sent.changed) || 0);
+    const entries = ((first && first.log) || []).concat((sent && sent.log) || pullLogs || []);
+    const changedCount = Number((sent && sent.changed) || 0) + Number((first && first.changed) || 0);
     if (!entries.length && changedCount > 0) {
       entries.push({
         coll: '', title: 'تحديث البيانات', field: 'عدد الصفوف',
