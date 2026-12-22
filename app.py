@@ -178,7 +178,9 @@ def add_well():
     if rid:
         old = store.find_any(store.WELLS, rid)
         uid = old["uid"] if old else None
-    return jsonify(store.add_well(vals, uid=uid, n=int(rid) if rid else None)), 201
+    row = store.add_well(vals, uid=uid, n=int(rid) if rid else None)
+    store.stamp(store.WELLS, row["id"], [f for f, v in vals.items() if v is not None])
+    return jsonify(row), 201
 
 
 @app.put("/api/wells/<int:wid>")

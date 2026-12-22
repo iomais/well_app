@@ -533,6 +533,19 @@ def well(uid):
     return r
 
 
+def stamp(coll, n, fields):
+    """يسجّل وقت تعديل الخانات اللي اتغيّرت من الموقع، عشان المزامنة تعرف مين الأحدث."""
+    if not fields:
+        return
+    t = TABLE[coll]
+    row = _row("select ftimes from %s where id=?" % t, (int(n),))
+    if row is None:
+        return
+    ft, now = _ft_load(row), _now_iso()
+    ft.update({f: now for f in fields})
+    _write("update %s set ftimes=?, updated_at=? where id=?" % t, (_ft_dump(ft), now, int(n)))
+
+
 def add_well(vals, uid=None, n=None):
     """يضيف بئر. لو اتبعت رقم (تراجع عن حذف) بيستخدمه."""
     cols = [f for f in WELL_FIELDS if f in (vals or {})]
@@ -556,6 +569,10 @@ def add_well(vals, uid=None, n=None):
 
 def save_well(uid, vals):
     wid = _num(uid)
+    old = _row("select * from wells where id=?", (wid,)) or {}
+    changed = [f for f in WELL_FIELDS
+               if f in (vals or {}) and str(old.get(f) if old.get(f) is not None else "")
+               != str(vals.get(f) if vals.get(f) is not None else "")]
     sets, args = [], []
     for f in WELL_FIELDS:
         if f in (vals or {}):
@@ -564,6 +581,7 @@ def save_well(uid, vals):
     if sets:
         args.append(wid)
         _write("update wells set %s where id=?" % ",".join(sets), tuple(args))
+    stamp(WELLS, wid, changed)
     return well(_uid(WELLS, wid))
 
 
@@ -669,6 +687,7 @@ def items(include_deleted=False):
 
 def set_price(n, price):
     _write("update inv_items set price=? where id=?", (price, int(n)))
+    stamp(INV, n, ["price"])
     return True
 
 
@@ -713,6 +732,7 @@ def purchase(kind, supplier, note, wells_count=0, lines=None):
     for n, it, qty, cost in bought:
         _write("update inv_items set stock=? where id=?",
                (round(float(it.get("stock") or 0) + qty, 6), n))
+        stamp(INV, n, ["stock"])
     return pid, total
 
 
@@ -752,6 +772,7 @@ def issue(well_n, contractor, lines):
         if src == "من المخزن":
             left = round(float(it.get("stock") or 0) - qty, 6)
             _write("update inv_items set stock=? where id=?", (0 if abs(left) < 1e-9 else left, n))
+            stamp(INV, n, ["stock"])
     return iid, org_cost
 
 
@@ -980,6 +1001,18 @@ def _has_nkey(coll, row):
     keys = NATURAL_KEY.get(coll, ())
     return bool(keys) and all(str(row.get(f) or "").strip() for f in keys)
 
+def _same_record(coll, cur, doc):
+    """صف جديد من غير مفتاح كامل: يتدمج في نفس الرقم بس لو فعلًا نفس السجل."""
+    if not cur:
+        return False
+    keys = list(NATURAL_KEY.get(coll, ())) + {PUR: ["total_cost"], ISS: ["org_cost"]}.get(coll, [])
+    text = lambda v: "" if v is None else str(_canon(v)).strip()
+    if any(text(doc.get(f)) for f in NATURAL_KEY.get(coll, ())):
+        if all(text(cur.get(f)) == text(doc.get(f)) for f in keys):
+            return True
+    return all(text(cur.get(f)) == text(doc.get(f)) for f in SYNC_FIELDS[coll] + ["items"])
+
+
 def _table_cols(con, table):
     return [r[1] for r in con.execute("PRAGMA table_info(%s)" % table)]
 
@@ -1161,7 +1194,7 @@ def sync_push(rows, batch=None, app_log=None):
                         # مفتاح فاضي: مفيش دمج بالمفتاح خالص. بنطابق برقم الصف نفسه
                         # (المعرّف الفريد) بدل ما ندمج في صف عشوائي، ولو الرقم مش
                         # موجود على السيرفر يبقى صف جديد فعلًا.
-                        same = n if _current_row(coll, n) is not None else None
+                        same = n if _same_record(coll, _current_row(coll, n), doc) else None
                     if same is not None:
                         before = _current_row(coll, same)
                         _upsert(con, coll, same, doc)
