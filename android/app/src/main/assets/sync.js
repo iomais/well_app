@@ -40,6 +40,71 @@ const syncCfg = () => ({
   token: localStorage.getItem(SYNC_TOKEN) || ''
 });
 
+/* ====== العثور على الكمبيوتر ======
+   الراوتر أو الهوت سبوت بيدّي الكمبيوتر عنوان جديد كل ما الشبكة تتغير، فالعنوان
+   اللي اتكتب مرة بيبقى قديم. الحل: بنحتفظ بالعناوين اللي اشتغلت قبل كده، ونجرّبهم
+   كلهم، ولو كلهم مش شغالين بندوّر على الكمبيوتر في نفس الشبكة لوحده. */
+const SYNC_URLS = 'wells.sync.urls';
+
+function rememberedUrls() {
+  try {
+    const a = JSON.parse(localStorage.getItem(SYNC_URLS) || '[]');
+    return Array.isArray(a) ? a.filter(u => typeof u === 'string' && u) : [];
+  } catch (e) { return []; }
+}
+
+function rememberUrl(u) {
+  if (!u) return;
+  const a = rememberedUrls().filter(x => x !== u);
+  a.unshift(u);
+  try { localStorage.setItem(SYNC_URLS, JSON.stringify(a.slice(0, 5))); } catch (e) {}
+}
+
+/* الكمبيوتر بيرد على /api/sync/ping بعلامة البرنامج، من غير أي بيانات */
+async function pingUrl(u) {
+  try {
+    const r = await fetch(String(u).replace(/\/+$/, '') + '/api/sync/ping', {cache: 'no-store'});
+    if (!r.ok) return false;
+    const j = await r.json();
+    return !!(j && j.app === 'wells');
+  } catch (e) { return false; }
+}
+
+/* البحث نفسه بيحصل في التطبيق (Kotlin) لأنه بيعرف شبكة التليفون، والـWebView لأ */
+function discoverViaBridge(port) {
+  return new Promise(resolve => {
+    if (!bridge() || typeof bridge().discoverHost !== 'function') { resolve([]); return; }
+    /* البحث بيقعد كام ثانية وبيلجم الجافاسكريبت، فبنأجّله شوية عشان رسالة
+       «جارٍ البحث…» تظهر الأول، وبعدها بنكمّل. */
+    setTimeout(() => {
+      try {
+        const j = JSON.parse(bridge().discoverHost(port) || '{}');
+        resolve(Array.isArray(j.found) ? j.found : []);
+      } catch (e) { resolve([]); }
+    }, 80);
+  });
+}
+
+async function resolveBase(onNote) {
+  const cfg = syncCfg();
+  const list = [];
+  const push = u => { if (u && list.indexOf(u) < 0) list.push(u); };
+  push(cfg.url);
+  rememberedUrls().forEach(push);
+  for (const u of list) {
+    if (await pingUrl(u)) { rememberUrl(u); localStorage.setItem(SYNC_URL, u); return u; }
+  }
+  let port = 8000;
+  const m = String(cfg.url || list[0] || '').match(/:(\d+)/);
+  if (m) port = Number(m[1]) || 8000;
+  if (onNote) onNote('جارٍ البحث عن الكمبيوتر في الشبكة…');
+  const found = await discoverViaBridge(port);
+  for (const u of found) {
+    if (await pingUrl(u)) { rememberUrl(u); localStorage.setItem(SYNC_URL, u); return u; }
+  }
+  return null;
+}
+
 /* قيمة موحّدة للمقارنة: 170 = «170» = «170.0» = 170.0، والفاضي/«null» = null.
    (الأرقام اللي بتبدأ بصفر زي أرقام التليفون بتفضل نص زي ما هي) */
 function normScalar(v) {
@@ -596,15 +661,17 @@ async function syncNow() {
     toast('المزامنة غير متاحة هنا');
     return;
   }
-  const cfgNow = syncCfg();
-  if (!cfgNow.url) {
-    openCfg();
-    toast('يجب تحديد عنوان الكمبيوتر أولًا');
-    return;
-  }
   syncing = true;
   paintSync('جارٍ المزامنة...');
   try {
+    // 0-أ) نلاقي الكمبيوتر: العنوان المحفوظ، أو اللي اشتغل قبل كده، أو بحث في الشبكة
+    const base = await resolveBase(m => paintSync(m));
+    if (!base) {
+      paintSync('لم يتم العثور على الكمبيوتر');
+      toast('لم يتم العثور على الكمبيوتر — تأكد أن البرنامج يعمل على الكمبيوتر وأن الهاتف على الشبكة نفسها');
+      openCfg();
+      return;
+    }
     const batch = 'b' + Date.now();
     const shadow = shadowLoad();
     settleMerges(shadow);
@@ -1024,6 +1091,7 @@ function saveCfg() {
   const token = t.trim();
   if (!url) { toast('اكتب عنوان الكمبيوتر'); return; }
   localStorage.setItem(SYNC_URL, url);
+  rememberUrl(url);
   if (!CFG_HIDE_TOKEN) {
     if (!token) { toast('الصق رمز المزامنة'); return; }
     localStorage.setItem(SYNC_TOKEN, token);
