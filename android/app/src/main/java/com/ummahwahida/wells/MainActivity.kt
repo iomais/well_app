@@ -175,6 +175,10 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun syncSnapshot(): String = safe { Sync.snapshot(this@MainActivity) }
 
+        /** البحث عن الكمبيوتر في الشبكة (عنوانه بيتغير مع الهوت سبوت). بيرجع {"found":[...]} */
+        @JavascriptInterface
+        fun discoverHost(port: Int): String = safe { Discovery.find(port) }
+
         @JavascriptInterface
         fun deleteRow(json: String): String = safe { WellsDb.deleteRow(this@MainActivity, json) }
 
