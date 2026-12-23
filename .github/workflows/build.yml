@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - '.github/workflows/build.yml'
+      - '.github/build-request'
   workflow_dispatch:
 
 permissions:
@@ -50,7 +50,7 @@ jobs:
       - name: تجهيز الزيب
         run: |
           mkdir -p dist/well_app
-          rsync -a --exclude '.git' --exclude '.github' --exclude 'android' --exclude 'dist' ./ dist/well_app/
+          rsync -a --exclude '.git' --exclude '.github' --exclude 'android' --exclude 'dist' --exclude 'reference' ./ dist/well_app/
           cd dist && zip -r well_app-19-windows.zip well_app
 
       - uses: actions/upload-artifact@v4
