@@ -224,22 +224,6 @@ PREFIX = {WELLS: "well", WAIT: "wait", INV: "item", PUR: "purch", ISS: "issue"}
 
 # ===================== أدوات =====================
 
-LOG_SQL = """
-CREATE TABLE IF NOT EXISTS sync_log (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    ts TEXT NOT NULL,
-    batch TEXT NOT NULL,
-    device TEXT NOT NULL,
-    coll TEXT,
-    title TEXT,
-    field TEXT,
-    old_value TEXT,
-    new_value TEXT,
-    direction TEXT,
-    status TEXT NOT NULL,
-    reason TEXT
-)
-"""
 
 
 def _now_iso():
@@ -275,6 +259,15 @@ def _migrate_columns():
         normalize_int_columns()
     except Exception:
         pass
+    # السجل بقى في الذاكرة: لو قاعدة قديمة فيها جدول sync_log بنشيله (الجدول ده
+    # مالوش أي داتا غير سطور السجل، فحذفه مش بيلمس أي بياتا تانية).
+    try:
+        con = sqlite3.connect(DB_PATH, timeout=15)
+        con.execute("DROP TABLE IF EXISTS sync_log")
+        con.commit()
+        con.close()
+    except sqlite3.Error:
+        pass
     con = sqlite3.connect(DB_PATH, timeout=15)
     con.row_factory = sqlite3.Row
     try:
@@ -309,10 +302,6 @@ def _con():
     _migrate_columns()
     con = sqlite3.connect(DB_PATH, timeout=15)
     con.row_factory = sqlite3.Row
-    try:
-        con.execute(LOG_SQL)
-    except sqlite3.Error:
-        pass
     return con
 
 
@@ -406,75 +395,46 @@ def row_title(coll, row):
     return "صف"
 
 
+# سجل المزامنة للجلسة الحالية بس: في الذاكرة، مش في القاعدة.
+# بيتفضّى أول ما البرنامج يتقفل ويتفتح، وبيحتفظ بآخر عملية مزامنة واحدة.
+_SESSION_LOG = {"batch": "", "ts": "", "rows": []}
+
+
 def log_tail(limit=200):
-    """آخر صفوف السجل (الأحدث الأول) مع تجميعها في دفعات."""
-    con = _con()
-    try:
-        rows = [dict(r) for r in con.execute(
-            "select * from sync_log order by id desc limit ?", (int(limit),))]
-    finally:
-        con.close()
-    batches = []
-    index = {}
-    for r in rows:
-        b = r["batch"]
-        if b not in index:
-            index[b] = {"batch": b, "ts": r["ts"], "rows": []}
-            batches.append(index[b])
-        index[b]["rows"].append({
-            "title": r["title"] or "", "field": FIELD_LABELS.get(r["field"], r["field"] or ""),
-            "old": r["old_value"] or "", "new": r["new_value"] or "",
-            "direction": r["direction"] or "", "status": r["status"],
-            "reason": r["reason"] or "", "device": r["device"],
-        })
-    return {"batches": batches}
+    """آخر عملية مزامنة في الجلسة الحالية (مفيش أي سجل محفوظ على القرص)."""
+    if not _SESSION_LOG.get("rows"):
+        return {"batches": []}
+    return {"batches": [{"batch": _SESSION_LOG["batch"], "ts": _SESSION_LOG["ts"],
+                         "rows": list(_SESSION_LOG["rows"])}]}
 
 
 def log_batch(batch):
-    con = _con()
-    try:
-        rows = [dict(r) for r in con.execute(
-            "select * from sync_log where batch=? order by id", (batch,))]
-    finally:
-        con.close()
-    out = []
-    for r in rows:
-        out.append({
-            "title": r["title"] or "", "field": FIELD_LABELS.get(r["field"], r["field"] or ""),
-            "old": r["old_value"] or "", "new": r["new_value"] or "",
-            "direction": r["direction"] or "", "status": r["status"],
-            "reason": r["reason"] or "", "device": r["device"],
-        })
-    return out
-
-
-# السجل محفوظ في القاعدة، وبنحتفظ بآخر عدد معيّن من عمليات المزامنة بس
-# عشان الملف ما يكبرش بلا حدود مع السنين.
-LOG_KEEP_BATCHES = 100
-
-
-def _prune_log(con):
-    """يحذف عمليات المزامنة الأقدم من آخر LOG_KEEP_BATCHES عملية."""
-    keep = [r[0] for r in con.execute(
-        "select batch from sync_log group by batch order by max(id) desc limit ?",
-        (LOG_KEEP_BATCHES,))]
-    if not keep:
-        return 0
-    marks = ",".join("?" * len(keep))
-    cur = con.execute("delete from sync_log where batch not in (%s)" % marks, keep)
-    return cur.rowcount
+    """سطور عملية المزامنة لو هي نفس اللي في الجلسة، غير كده فاضي."""
+    if not _SESSION_LOG.get("rows"):
+        return []
+    if batch and str(batch) != str(_SESSION_LOG.get("batch") or ""):
+        return []
+    return list(_SESSION_LOG["rows"])
 
 
 def _log_insert(con, rows):
+    """بيخزّن سطور آخر عملية مزامنة في الذاكرة بس (الجلسة الحالية)."""
+    global _SESSION_LOG
+    out, batch, ts = [], "", ""
     for r in rows:
-        con.execute(
-            "insert into sync_log (ts,batch,device,coll,title,field,old_value,new_value,direction,status,reason) "
-            "values (?,?,?,?,?,?,?,?,?,?,?)",
-            (r.get("ts") or "", r.get("batch") or "", r.get("device") or "site",
-             r.get("coll") or "", r.get("title") or "", r.get("field") or "",
-             r.get("old") or "", r.get("new") or "", r.get("direction") or "",
-             r.get("status") or "ok", r.get("reason") or ""))
-    _prune_log(con)
+        batch = batch or str(r.get("batch") or "")
+        ts = ts or str(r.get("ts") or "")
+        out.append({
+            "title": r.get("title") or "",
+            "field": FIELD_LABELS.get(r.get("field"), r.get("field") or ""),
+            "old": r.get("old") or "", "new": r.get("new") or "",
+            "direction": r.get("direction") or "",
+            "status": r.get("status") or "ok",
+            "reason": r.get("reason") or "",
+            "device": r.get("device") or "site",
+        })
+    if out:
+        _SESSION_LOG = {"batch": batch, "ts": ts, "rows": out}
 
 
 def db():
