@@ -40,6 +40,15 @@ async function loadWells() {
   return [];
 }
 
+/* وقت تعديل التليفون لكل خانة، عشان المزامنة تعرف مين الأحدث */
+const EDIT_STAMP = 'wells.editstamp';
+function markEdit(coll, id, field) {
+  let m = {};
+  try { m = JSON.parse(localStorage.getItem(EDIT_STAMP) || '{}') || {}; } catch (e) { m = {}; }
+  m[coll + ':' + id + ':' + field] = new Date().toISOString().slice(0, 19);
+  try { localStorage.setItem(EDIT_STAMP, JSON.stringify(m)); } catch (e) { /* مش مشكلة */ }
+}
+
 /* ---------- الكروت ---------- */
 
 function dms(s) { // 4°53'28.1"S 35°52'07.2"E  أو  -4.891124, 35.86866  -> {lat,lng}
@@ -195,7 +204,16 @@ async function saveForm() {
   try {
     const saved = call('save', JSON.stringify(data));
     const i = rows.findIndex(r => String(r.id) === String(saved.id));
+    const prevBroken = i >= 0 ? Number(rows[i].broken) || 0 : 0;
     if (i >= 0) rows[i] = saved; else rows.push(saved);
+    // البئر اللي بقى مش مفتوح (مفيش تاريخ افتتاح) مالوش «عاطل»: العلم بيتشال مع التواريخ
+    if (!String(saved.open_date || '').trim() && prevBroken) {
+      try {
+        checkBridge(call('syncSet', JSON.stringify({wells: [{n: Number(saved.id), broken: 0}]})), 'مسح عاطل');
+        saved.broken = 0;
+        markEdit('wells', saved.id, 'broken');
+      } catch (e) { /* المزامنة الجاية هتظبطه من الكمبيوتر */ }
+    }
     rows.sort((a, b2) => (Number(a.id) || 0) - (Number(b2.id) || 0));
     $('#form').hidden = true;
     syncModal();
@@ -359,6 +377,7 @@ async function toggleBroken(id) {
   const v = Number(row.broken) ? 0 : 1;
   try {
     checkBridge(call('syncSet', JSON.stringify({wells: [{n: Number(id), broken: v}]})), 'تغيير حالة البئر');
+    markEdit('wells', id, 'broken');   // وقت الدوسة، عشان المزامنة تعرف مين الأحدث
     await loadWells().then(d => { rows = (d || []).map(cleanRow); fillVillages(); render(); });
     toast(v ? 'البئر بقى عاطل' : 'البئر رجع مفتوح');
   } catch (err) {
