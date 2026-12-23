@@ -82,12 +82,12 @@ jobs:
         run: |
           mkdir -p dist/well_app
           rsync -a --exclude '.git' --exclude '.github' --exclude 'android' --exclude 'dist' --exclude 'reference' ./ dist/well_app/
-          cd dist && zip -r well_app-20-windows.zip well_app
+          cd dist && zip -r well_app-21-windows.zip well_app
 
       - uses: actions/upload-artifact@v4
         with:
           name: desktop
-          path: dist/well_app-20-windows.zip
+          path: dist/well_app-21-windows.zip
           if-no-files-found: error
 
   release:
@@ -102,22 +102,23 @@ jobs:
       - name: ترتيب الملفات
         run: |
           mkdir -p rel
-          cp assets/apk/app-debug.apk rel/well_app-20.apk
-          cp assets/desktop/well_app-20-windows.zip rel/well_app-20-windows.zip
-          cp assets/exe/wells.exe rel/wells-20.exe
+          cp assets/apk/app-debug.apk rel/well_app-21.apk
+          cp assets/desktop/well_app-21-windows.zip rel/well_app-21-windows.zip
+          cp assets/exe/wells.exe rel/wells-21.exe
           ls -l rel
 
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v20
-          name: 'النسخة 20: برنامج ويندوز ملف واحد (من غير بايثون ومن غير نت) + تصليح الحفظ'
+          tag_name: v21
+          name: 'النسخة 21: التطبيق بيلاقي الكمبيوتر لوحده + برنامج ويندوز ملف واحد'
           body: |
-            - wells-20.exe: برنامج ويندوز في ملف واحد، جواه بايثون وكل المكتبات. تدوس عليه يفتح المتصفح ويشتغل، من غير أي تثبيت ومن غير إنترنت.
+            - التطبيق بيلاقي الكمبيوتر في الشبكة لوحده: العنوان المحفوظ، وبعده اللي اشتغل قبل كده، وبعده بحث في الشبكة — مفيش كتابة عنوان كل مرة.
+            - wells-21.exe: برنامج ويندوز في ملف واحد، جواه بايثون وكل المكتبات. تدوس عليه يفتح المتصفح ويشتغل، من غير أي تثبيت ومن غير إنترنت.
             - نسخة واحدة بس بتشتغل: لو دوسرت عليه تاني وهو شغال بيفتح المتصفح على نفس البرنامج بدل ما يشغّل نسخة تانية.
             - جواه تصليح حفظ الآبار: التعديل كان بيضيع على أي بئر عنده موقع.
-            - الداتا (data\wells.db) بتفضل جنب الملف: حط wells-20.exe جوه مجلد well_app اللي فيه بياناتك.
+            - الداتا (data\wells.db) بتفضل جنب الملف: حط wells-21.exe جوه مجلد well_app اللي فيه بياناتك.
             - التطبيق متوقّع عليه debug زي نسخة 19، فلو مش اتسطّب فوق القديم امسح القديم الأول.
           files: |
-            rel/wells-20.exe
-            rel/well_app-20.apk
-            rel/well_app-20-windows.zip
+            rel/wells-21.exe
+            rel/well_app-21.apk
+            rel/well_app-21-windows.zip
