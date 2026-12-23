@@ -262,7 +262,7 @@ const isNullText = v => typeof v === 'string' && v.trim().toLowerCase() === 'nul
 
 /* الموقع المخزّن بيبقى عشري دايماً: «6.173, 35.741» */
 function normLoc(v) {
-  const p = parseLoc(v);
+  const p = dms(v);
   if (!p) return null;
   const n = x => {
     const r = Math.round(x * 1e6) / 1e6;
@@ -484,21 +484,31 @@ function updUndo(){const u=$('#undo');u.disabled=!undoStack.length;u.title=undoS
 const J=(m,u,b)=>fetch(u,{method:m,headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});
 const strip=r=>{const o={};FIELDS.forEach(f=>o[f.key]=r[f.key]);return o};
 $('#f').addEventListener('submit',async e=>{
-  if(e.submitter.value!=='ok') return;
+  // النافذة مبتتقفلش غير لما الحفظ ينجح فعلًا: لو حصل أي خطأ بنقوله بدل ما التعديل يضيع
+  e.preventDefault();
+  if(!e.submitter || e.submitter.value!=='ok'){ $('#dlg').close(); return; }
   if(DatePick.check($('#f'))){alert('صيغة التاريخ غير صحيحة — اختر التاريخ من التقويم.');return}
-  const body=upRow(Object.fromEntries(new FormData($('#f'))));
-  if(body.location){ const n=normLoc(body.location); if(n) body.location=n; }
-  if(editId){
-    const prev=strip(rows.find(r=>r.id==editId)), id=editId;
-    await J('PUT','/api/wells/'+id,body);
-    pushUndo('تعديل بئر',async()=>{await J('PUT','/api/wells/'+id,prev)});
-  }else{
-    const res=await (await J('POST','/api/wells',body)).json();
-    const wid=waitId; waitId=null;
-    if(wid) await J('POST','/api/waitlist/'+wid+'/convert',{well_id:res.id});
-    pushUndo('إضافة بئر',async()=>{await fetch('/api/wells/'+res.id,{method:'DELETE'}); if(wid) await J('POST','/api/waitlist/'+wid+'/unconvert')});
+  try{
+    const body=upRow(Object.fromEntries(new FormData($('#f'))));
+    if(body.location){ const n=normLoc(body.location); if(n) body.location=n; }
+    if(editId){
+      const prev=strip(rows.find(r=>r.id==editId)), id=editId;
+      const res=await J('PUT','/api/wells/'+id,body);
+      if(!res.ok) throw new Error('HTTP '+res.status);
+      pushUndo('تعديل بئر',async()=>{await J('PUT','/api/wells/'+id,prev)});
+    }else{
+      const res=await J('POST','/api/wells',body);
+      if(!res.ok) throw new Error('HTTP '+res.status);
+      const saved=await res.json();
+      const wid=waitId; waitId=null;
+      if(wid) await J('POST','/api/waitlist/'+wid+'/convert',{well_id:saved.id});
+      pushUndo('إضافة بئر',async()=>{await fetch('/api/wells/'+saved.id,{method:'DELETE'}); if(wid) await J('POST','/api/waitlist/'+wid+'/unconvert')});
+    }
+    $('#dlg').close();
+    await load();
+  }catch(err){
+    alert('الحفظ لم يتم: '+(err&&err.message?err.message:err));
   }
-  load();
 });
 async function deleteWell(id){
   const prev={...strip(rows.find(r=>r.id==id)),id};
