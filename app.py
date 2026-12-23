@@ -63,9 +63,10 @@ def clean(v, kind):
         return norm_date(v)
     if kind == "number":
         try:
-            return float(v) if "." in str(v) else int(v)
-        except ValueError:
+            f = float(v)
+        except (TypeError, ValueError):
             return None
+        return int(f) if f.is_integer() else f
     if isinstance(v, float) and v.is_integer():
         v = int(v)
     return str(v).strip()

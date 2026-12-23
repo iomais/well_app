@@ -11,6 +11,7 @@ import datetime as dt
 import hashlib
 import json
 import os
+import re
 import shutil
 import sqlite3
 
@@ -270,6 +271,10 @@ def _migrate_columns():
     global _MIGRATED
     if _MIGRATED:
         return
+    try:
+        normalize_int_columns()
+    except Exception:
+        pass
     con = sqlite3.connect(DB_PATH, timeout=15)
     con.row_factory = sqlite3.Row
     try:
@@ -362,7 +367,7 @@ def _changed_row_log(coll, before, after, fields, ts, batch):
         if f not in after:
             continue
         old_v, new_v = before.get(f), after.get(f)
-        if _canon(old_v) == _canon(new_v):
+        if _same_val(old_v, new_v):
             continue
         out.append({
             "ts": ts, "batch": batch, "device": "app", "coll": coll,
@@ -917,6 +922,92 @@ def _canon(v):
     return v
 
 
+# ===================== الأرقام في القاعدة =====================
+# كل عمود رقمي بيتخزن عدد صحيح: 170 مش 170.0. أي قيمة فيها كسور حقيقية بتفضل زي ما هي.
+INT_COLS = {
+    "wells": ("depth",),
+    "waitlist": ("priority",),
+    "inv_items": ("qty_per_well", "price", "stock"),
+    "inv_purchases": ("total_cost", "wells_count"),
+    "inv_purchase_items": ("qty", "cost"),
+    "inv_issues": ("org_cost",),
+    "inv_issue_items": ("qty", "cost"),
+}
+
+
+def _as_int(v):
+    """الرقم الصحيح يرجع int (170.0 -> 170)، واللي فيه كسور يفضل زي ما هو (170.5)."""
+    if isinstance(v, bool) or isinstance(v, int):
+        return v
+    if isinstance(v, float):
+        return int(v) if v.is_integer() else v
+    if isinstance(v, str):
+        s = v.strip()
+        if re.match(r"^-?\d+(\.\d+)?$", s):
+            f = float(s)
+            return int(f) if f.is_integer() else f
+    return v
+
+
+def _same_val(a, b):
+    """مقارنة قيمة من الطرفين: 170 = 170.0 = «170» (بس «007» مش 7)."""
+    if isinstance(a, str) and isinstance(b, str):
+        if a == b:
+            return True
+        if re.match(r"^-?0\d", a) or re.match(r"^-?0\d", b):
+            return False
+    return _as_int(a) == _as_int(b)
+
+
+def normalize_int_columns():
+    """مرة واحدة (وقابلة للتكرار): الأعمدة الرقمية تتحول INTEGER جوه القاعدة نفسها،
+    عشان 170 تتخزن وتتقري 170 مش 170.0، والمزامنة متفضلش تتبادل 170 و170.0.
+    أي كسر حقيقي بيفضل زي ما هو — مفيش تقريب لأي قياس."""
+    if not os.path.exists(DB_PATH):
+        return 0
+    con = sqlite3.connect(DB_PATH, timeout=15)
+    try:
+        plan = []
+        for t, cols in INT_COLS.items():
+            row = con.execute("select sql from sqlite_master where type='table' and name=?", (t,)).fetchone()
+            if not row or not row[0]:
+                continue
+            info = con.execute("PRAGMA table_info(%s)" % t).fetchall()
+            names = [r[1] for r in info]
+            types = {r[1]: (r[2] or "").upper() for r in info}
+            need = [c for c in cols if c in names and "INT" not in types.get(c, "")]
+            if need:
+                plan.append((t, names, need, row[0]))
+        if not plan:
+            return 0
+        try:
+            bak = DB_PATH + ".bak-intcols-" + dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+            shutil.copy2(DB_PATH, bak)
+        except OSError:
+            return 0
+        for t, names, need, ddl in plan:
+            new_ddl = ddl
+            for c in need:
+                new_ddl = re.sub(r"(\b%s\b\s+)(REAL|FLOAT|DOUBLE|NUMERIC|DECIMAL|TEXT)" % re.escape(c),
+                                 r"\1INTEGER", new_ddl, count=1, flags=re.I)
+            tmp = t + "__int"
+            new_ddl = re.sub(r"(?i)CREATE\s+TABLE\s+(IF\s+NOT\s+EXISTS\s+)?[\"`\[]?%s[\"`\]]?" % re.escape(t),
+                             "CREATE TABLE %s" % tmp, new_ddl, count=1)
+            collist = ", ".join('"%s"' % c for c in names)
+            expr = ", ".join(
+                ('CASE WHEN "%s" = CAST("%s" AS INTEGER) THEN CAST("%s" AS INTEGER) ELSE "%s" END' % (c, c, c, c))
+                if c in need else '"%s"' % c for c in names)
+            con.execute("DROP TABLE IF EXISTS %s" % tmp)
+            con.execute(new_ddl)
+            con.execute("insert into %s (%s) select %s from %s" % (tmp, collist, expr, t))
+            con.execute("drop table %s" % t)
+            con.execute("alter table %s rename to %s" % (tmp, t))
+        con.commit()
+        return len(plan)
+    finally:
+        con.close()
+
+
 def _row_hash(coll, row):
     data = {f: _canon(row.get(f)) for f in SYNC_FIELDS.get(coll, []) if f in row}
     data["_deleted"] = 1 if int(row.get("deleted") or 0) else 0
@@ -1044,6 +1135,9 @@ def _upsert(con, coll, n, doc, force_new=False, ftimes=None, stamp_now=True):
     t = TABLE[coll]
     cols = _table_cols(con, t)
     data = {k: v for k, v in doc.items() if k in cols}
+    for f in INT_COLS.get(coll, ()):
+        if f in data:
+            data[f] = _as_int(data[f])
     if "ftimes" in cols:
         before = con.execute("select ftimes from %s where id=?" % t, (n,)).fetchone()
         merged = _ft_load({"ftimes": before[0]} if before else {})
@@ -1301,7 +1395,7 @@ def sync_push(rows, batch=None, app_log=None):
                             real_p = bool(p_t) and p_t != SEED_FTIME
                             if not (real_s and (not real_p or s_t > p_t)):
                                 continue
-                            if _canon(cur.get(f)) == _canon(doc.get(f)):
+                            if _same_val(cur.get(f), doc.get(f)):
                                 del doc[f]
                                 continue
                             # ممنوع الفاضي على الكمبيوتر يمسح قيمة موجودة على التليفون
@@ -1327,7 +1421,7 @@ def sync_push(rows, batch=None, app_log=None):
                         for f in fields:
                             if f not in doc:
                                 continue
-                            if _canon(cur.get(f)) == _canon(doc.get(f)):
+                            if _same_val(cur.get(f), doc.get(f)):
                                 continue
                             log_rows.append({
                                 "ts": ts, "batch": batch, "device": "app", "coll": coll,
