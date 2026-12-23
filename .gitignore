@@ -10,6 +10,8 @@ serviceAccountKey.json
 venv/
 
 # ملفات الوضع المحلي (بتتولد على الجهاز)
+data/wells.db
+data/wells.db.bak-*
 *.sync_state.json
 .venv-local/
 local_sync_token.txt

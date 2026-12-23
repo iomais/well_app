@@ -31,14 +31,12 @@ DEFAULT_ITEMS = [
 
 
 def init_inv():
-    """أول تشغيل: نزرع الأصناف الافتراضية لو المخزن فاضي."""
-    if store.counts()["inventory"]:
-        return
-    for i, (a, e, u, q, p) in enumerate(DEFAULT_ITEMS, 1):
-        store.db().collection(store.INV).document("item-%d" % i).set(
-            {"n": i, "legacy_id": i, "name_ar": a, "name_en": e, "unit": u,
-             "qty_per_well": q, "price": p, "stock": 0, "deleted": False,
-             "updated_at": store._now()})
+    """مفيش زرع تلقائي: أي نسخة جديدة بتبدأ بقاعدة فاضية (قراره).
+
+    الأصناف الافتراضية لسه في DEFAULT_ITEMS لو احتاجنا نزرعها يوم من الأيام،
+    بس المتوقع إنه يضيف أصنافه بنفسه من شاشة المخزن.
+    """
+    return
 
 
 def num(v):

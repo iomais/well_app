@@ -15,7 +15,6 @@ import store_sqlite as store  # noqa: E402
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 DB = os.path.join(BASE, "data", "wells.db")          # القاعدة القديمة: للترحيل والنسخ بس
-SEED = os.path.join(BASE, "data", "Wells.xlsx")
 
 # (العمود في قاعدة البيانات، العنوان العربي، نوع الحقل)
 FIELDS = [
@@ -77,19 +76,6 @@ def _clean_val(v):
     if isinstance(v, str) and v.strip().lower() == "null":
         return ""
     return v
-
-
-def seed_if_empty():
-    """أول تشغيل على قاعدة فاضية: نقرا الآبار من ملف الإكسل (زي الأول)."""
-    if store.counts()["wells"] or not os.path.exists(SEED):
-        return
-    ws = openpyxl.load_workbook(SEED, data_only=True).active
-    for row in ws.iter_rows(min_row=3, values_only=True):
-        vals = row[1:14]
-        if not any(v not in (None, "") for v in vals):
-            continue
-        rec = {c: clean(v, k) for v, (c, _, k) in zip(vals, FIELDS)}
-        store.add_well(rec)
 
 
 def payload():
@@ -563,7 +549,6 @@ from inventory import bp as inventory_bp, init_inv  # noqa: E402
 from waitlist import bp as waitlist_bp  # noqa: E402
 app.register_blueprint(inventory_bp)
 app.register_blueprint(waitlist_bp)
-seed_if_empty()
 init_inv()
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)), debug=False)
