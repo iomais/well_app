@@ -46,7 +46,8 @@ th,td{padding:9px 10px;text-align:right;border-bottom:1px solid var(--line);whit
 th{background:var(--bg);position:sticky;top:calc(var(--hh,0px) + var(--sh,0px));transition:top .3s ease;z-index:3;cursor:pointer;font-weight:600;font-size:13px;user-select:none}
 tr:hover td{background:color-mix(in srgb,var(--brand) 6%,transparent)}
 .badge{padding:2px 9px;border-radius:99px;font-size:12px;color:#fff}
-.b-ok{background:var(--ok)}.b-dr{background:var(--warn)}.b-no{background:#8a9a93}
+.b-ok{background:var(--ok)}.b-dr{background:var(--warn)}.b-no{background:#8a9a93}.b-bad{background:#b83a3a}
+button.badge{border:0;font:inherit;cursor:pointer}
 .ltr{direction:ltr;unicode-bidi:embed;display:inline-block}
 a{color:var(--brand)}
 .acts button{padding:3px 9px;font-size:13px}
@@ -274,7 +275,9 @@ function normLoc(v) {
 
 const esc = s => String((s === null || s === undefined || isNullText(s)) ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const status = r => r.open_date ? 'ok' : (r.start_date ? 'dr' : 'no');
-const SLABEL = {ok:'مفتوح', dr:'قيد الحفر', no:'لم يبدأ'};
+const SLABEL = {ok:'مفتوح', dr:'قيد الحفر', no:'لم يبدأ', bad:'عاطل'};
+/* الحالة المعروضة: مفتوح اللي عليه عاطل بيظهر عاطل. الإحصائيات والفلاتر بتفضل بالتواريخ */
+const effStatus = r => (status(r) === 'ok' && Number(r.broken)) ? 'bad' : status(r);
 
 
 /* أسماء الأعلام بتتحول كابيتال وقت الحفظ (عربي مش بيتأثر) */
@@ -473,7 +476,7 @@ function render(){
   if(sortKey) list.sort((a,b)=>{let x=a[sortKey],y=b[sortKey];if(x==null)return 1;if(y==null)return -1;return (typeof x==='number'&&typeof y==='number'?x-y:String(x).localeCompare(String(y),'ar'))*sortDir});
   $('#head').innerHTML='<th>م</th>'+mainCols().map(f=>`<th data-k="${f.key}" draggable="true" title="اسحب العمود يمين أو شمال لتغيير مكانه">${f.label}${sortKey===f.key?(sortDir>0?' ▲':' ▼'):''}</th>`).join('')+'<th>الحالة</th>';
   $('#body').innerHTML=list.map((r,i)=>`<tr><td>${i+1}</td>${mainCols().map(f=>f.key==='well_name'?`<td class="nm"><button data-c="${r.id}" title="عرض التفاصيل">${esc(r.well_name||'(بدون اسم)')}</button></td>`:`<td>${cell(r,f.key)}</td>`).join('')}
-    <td><span class="badge b-${status(r)}">${SLABEL[status(r)]}</span></td></tr>`).join('');
+    <td><span class="badge b-${effStatus(r)}">${SLABEL[effStatus(r)]}</span></td></tr>`).join('');
   $('#none').hidden=list.length>0;
   const c=s=>rows.filter(r=>status(r)===s).length, depths=rows.map(r=>r.depth).filter(Boolean);
   $('#stats').innerHTML=[['إجمالي الآبار',rows.length],['عدد القرى',new Set(rows.map(r=>(r.village||'').trim().toLowerCase()).filter(Boolean)).size],['مفتوحة',c('ok')],['قيد الحفر',c('dr')],['لم تبدأ',c('no')],
@@ -606,7 +609,12 @@ let cardId=null;
 function showCard(id){
   const r=rows.find(x=>x.id==id); if(!r) return; cardId=id;
   $('#ct').textContent=r.well_name||'(بدون اسم)';
-  $('#cb').innerHTML=`<span class="badge b-${status(r)}">${SLABEL[status(r)]}</span>`;
+  const es = effStatus(r);
+  $('#cb').innerHTML = (es === 'ok' || es === 'bad')
+    ? `<button type="button" class="badge b-${es}" id="cbt" title="اضغط للتبديل بين مفتوح وعاطل">${SLABEL[es]}</button>`
+    : `<span class="badge b-${es}">${SLABEL[es]}</span>`;
+  const bt = $('#cbt');
+  if (bt) bt.onclick = () => toggleBroken(id);
   $('#cs').innerHTML='';
   $('#ck').innerHTML=FIELDS.filter(f=>f.key!=='well_name').map(f=>f.key==='notes'
     ? `<div style="grid-column:1/-1"><small>${f.label}</small><textarea id="cn" rows="3" style="width:100%;white-space:pre-line">${esc(r.notes||'')}</textarea><button class="primary" id="cns" style="margin-top:6px">حفظ الملاحظات</button></div>`
@@ -625,6 +633,18 @@ $('#ck').onclick=async e=>{
   btn.disabled=false; btn.textContent='اتحفظ ✓';
   setTimeout(()=>{btn.textContent='حفظ الملاحظات'},1800);
 };
+async function toggleBroken(id){
+  const r = rows.find(x => x.id === id); if (!r) return;
+  const v = Number(r.broken) ? 0 : 1;
+  try {
+    const res = await J('POST','/api/wells/'+id+'/broken',{broken: v});
+    if (!res.ok) throw new Error('HTTP '+res.status);
+    await load();
+    showCard(id);
+  } catch (err) {
+    alert('لم يتم التغيير: ' + (err && err.message ? err.message : err));
+  }
+}
 $('#cx').onclick=()=>$('#card').close();
 $('#ce').onclick=()=>{const r=rows.find(x=>x.id==cardId); $('#card').close(); openForm(r)};
 $('#cd').onclick=async()=>{ if(confirm('هل تريد حذف هذا البئر؟ (يمكن التراجع عنه)')){$('#card').close(); await deleteWell(cardId)} };
