@@ -35,6 +35,15 @@ const fmt = v => {
 };
 const plain = v => String(Math.round(Number(v || 0) * 1e6) / 1e6);
 
+/* رقم للعرض والمزامنة: 170 مش 170.0، واللي فيه كسور يفضل زي ما هو (170.5) */
+function numText(v) {
+  if (v === null || v === undefined) return '';
+  const s = String(v).trim();
+  if (s === '' || s.toLowerCase() === 'null') return '';
+  const n = Number(s);
+  return isFinite(n) ? String(n) : s;
+}
+
 /* رقم من أي نص (بيقبل الأرقام العربية والفواصل)، أو null */
 function parseNum(t) {
   let s = String(t ?? '').trim();

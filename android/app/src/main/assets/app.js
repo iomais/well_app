@@ -79,6 +79,7 @@ function cell(r, k) {
   if (k === 'imam_phone') return `<a class="ltr" href="tel:${esc(v)}">${esc(v)}</a>`;
   if (k === 'start_date' || k === 'open_date' || k === 'last_visit') return `<b class="ltr">${esc(fmtDate(v))}</b>`;
   if (k === 'well_no') return `<b class="ltr">${esc(v)}</b>`;
+  if (k === 'depth') return `<b class="ltr">${esc(numText(v))} م</b>`;
   return `<b>${esc(v)}</b>`;
 }
 
@@ -138,7 +139,8 @@ function openForm(row, fromWaitId) {
     ? `${row.well_name || '(بدون اسم)'}${row.well_no ? ' — رقم ' + row.well_no : ''}`
     : (waitId ? `من قائمة الانتظار${row && row.village ? ' — ' + row.village : ''}` : 'بئر جديد');
   $('#fields').innerHTML = FIELDS.map(([key, label, type, cls]) => {
-    const v = row && !blank(row[key]) ? esc(row[key]) : '';
+    const raw = row && !blank(row[key]) ? row[key] : '';
+    const v = esc(type === 'number' ? numText(raw) : raw);
     const extra = cls === 'ltr' ? ' dir="ltr"' : '';
     // منتقي التاريخ بتاعنا: بيعرض dd/mm/yyyy، والقيمة المخزنة تفضل ISO (أي نص قديم بيظهر زي ما هو)
     if (type === 'date') {
@@ -166,8 +168,9 @@ function closeForm() {
 
 function collect() {
   const o = {};
-  FIELDS.forEach(([key]) => {
+  FIELDS.forEach(([key, , type]) => {
     let v = upText(key, ($('#f_' + key).value || '').trim());
+    if (type === 'number') v = numText(v);
     if (key === 'location') { const n = normLoc(v); if (n) v = n; }
     o[key] = v;
   });
