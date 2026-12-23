@@ -574,6 +574,10 @@ def add_well(vals, uid=None, n=None):
 def save_well(uid, vals):
     wid = _num(uid)
     old = _row("select * from wells where id=?", (wid,)) or {}
+    vals = dict(vals or {})
+    # البئر اللي مبقاش مفتوح (اتشال تاريخ الافتتاح) مالوش «عاطل»: العلم بيتشال مع التواريخ
+    if "open_date" in vals and not str(vals.get("open_date") or "").strip():
+        vals["broken"] = 0
     changed = [f for f in WELL_FIELDS
                if f in (vals or {}) and str(old.get(f) if old.get(f) is not None else "")
                != str(vals.get(f) if vals.get(f) is not None else "")]
@@ -1169,6 +1173,17 @@ def _upsert(con, coll, n, doc, force_new=False, ftimes=None, stamp_now=True):
             if ts > str(merged.get(f) or ""):
                 merged[f] = ts
         data["ftimes"] = _ft_dump(merged)
+    if coll == WELLS:
+        # نفس القاعدة لو الصف جه من التليفون: مفيش تاريخ افتتاح = مفيش «عاطل»
+        cur = con.execute("select ifnull(open_date,''), ifnull(broken,0) from wells where id=?", (n,)).fetchone()
+        eff_open = data["open_date"] if "open_date" in data else (cur[0] if cur else "")
+        if not str(eff_open or "").strip():
+            if data.get("broken") or (cur and int(cur[1] or 0)):
+                data["broken"] = 0
+                if "ftimes" in cols:
+                    merged = _ft_load({"ftimes": data.get("ftimes")})
+                    merged["broken"] = _now_iso()
+                    data["ftimes"] = _ft_dump(merged)
     if "updated_at" in cols:
         data["updated_at"] = _now_iso()
     if coll in (PUR, ISS):
