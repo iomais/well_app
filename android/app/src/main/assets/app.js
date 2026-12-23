@@ -1,6 +1,8 @@
 /* صفحة الآبار: البيانات من قاعدة SQLite المحلية عن طريق الجسر (AndroidData). */
 
-const SLABEL = {ok: 'مفتوح', dr: 'قيد الحفر', no: 'لم يبدأ'};
+const SLABEL = {ok: 'مفتوح', dr: 'قيد الحفر', no: 'لم يبدأ', bad: 'عاطل'};
+/* الحالة المعروضة: المفتوح اللي عليه عاطل بيظهر عاطل. الإحصائيات والفلاتر بالتواريخ */
+const effStatus = r => (status(r) === 'ok' && Number(r.broken)) ? 'bad' : status(r);
 const status = r => r.open_date ? 'ok' : (r.start_date ? 'dr' : 'no');
 const SEARCH_KEYS = ['well_name', 'well_no', 'village', 'area', 'imam', 'imam_phone', 'deputy_phone', 'mayor_phone', 'cycle', 'notes'];
 
@@ -86,12 +88,14 @@ function cell(r, k) {
 const PENCIL = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
 
 function card(r) {
-  const st = status(r);
+  const st = effStatus(r);
   const no = String(r.well_no ?? '').trim();
   return `<article class="card">
     <div class="ch">
       <h2 class="cn">${blank(r.well_name) ? '(بدون اسم)' : esc(r.well_name)}${no ? ` <span class="wno ltr">${esc(no)}</span>` : ''}</h2>
-      <span class="badge b-${st}">${SLABEL[st]}</span>
+      ${(st === 'ok' || st === 'bad')
+        ? `<button type="button" class="badge b-${st}" data-broken="${esc(r.id)}">${SLABEL[st]}</button>`
+        : `<span class="badge b-${st}">${SLABEL[st]}</span>`}
       <button type="button" class="btn edit" data-edit="${esc(r.id)}">${PENCIL}<span>تعديل</span></button>
     </div>
     <div class="kv">
@@ -342,8 +346,25 @@ document.addEventListener('click', e => {
   if (ed) {
     const row = rows.find(r => String(r.id) === ed.dataset.edit);
     if (row) openForm(row);
+    return;
   }
+  const br = e.target.closest('[data-broken]');
+  if (br) { toggleBroken(br.dataset.broken); return; }
 });
+
+/* تبديل عاطل/مفتوح من الشيب نفسه: بيتحفظ في القاعدة ويتزامن زي أي خانة */
+async function toggleBroken(id) {
+  const row = rows.find(r => String(r.id) === String(id));
+  if (!row) return;
+  const v = Number(row.broken) ? 0 : 1;
+  try {
+    checkBridge(call('syncSet', JSON.stringify({wells: [{n: Number(id), broken: v}]})), 'تغيير حالة البئر');
+    await loadWells().then(d => { rows = (d || []).map(cleanRow); fillVillages(); render(); });
+    toast(v ? 'البئر بقى عاطل' : 'البئر رجع مفتوح');
+  } catch (err) {
+    toast('لم يتم التغيير: ' + (err && err.message ? err.message : err));
+  }
+}
 
 $('#q').addEventListener('input', render);
 $('#vg').addEventListener('change', render);
