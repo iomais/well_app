@@ -622,26 +622,53 @@ function slgTime(ts) {
   return '<span class="ltr">' + p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear() +
     ' — ' + p(d.getHours()) + ':' + p(d.getMinutes()) + '</span>';
 }
+/* نجمّع سطور نفس السجل (بئر/صنف/شراء/صرف) في كارت واحد */
+function slgGroups(rows) {
+  const out = [], map = new Map();
+  (rows || []).forEach(r => {
+    const key = (r.coll || '') + '|' + (r.title || '');
+    let g = map.get(key);
+    if (!g) { g = {title: r.title || '—', rows: []}; map.set(key, g); out.push(g); }
+    g.rows.push(r);
+  });
+  return out;
+}
+/* قيمة الخانة: فاضي، أو عربي زي ما هو، أو أرقام/تواريخ معزولة LTR */
+function slgCell(v) {
+  const t = String(v == null ? '' : v).trim();
+  if (!t || t === 'null') return '<span class="old">فارغ</span>';
+  return slgVal(t);
+}
+/* سطر واحد جوه الكارت: اسم الخانة، من ← إلى */
+function slgLine(r, withDir) {
+  const dir = SLG_DIR[r.direction] || ['', ''];
+  return '<div class="slgln"><span class="k">' + esc(r.field || '—') + '</span>' +
+    slgCell(r.old) + '<span class="ar">←</span>' + slgCell(r.new) +
+    (withDir && dir[0] ? ' <span class="slgdir ' + dir[1] + '">' + dir[0] + '</span>' : '') + '</div>';
+}
 function slgBatchHtml(b) {
   const rows = (b.rows || []);
   const ok = rows.filter(r => r.status === 'ok');
   const bad = rows.filter(r => r.status !== 'ok');
   let h = '';
-  ok.forEach(r => {
-    const dir = SLG_DIR[r.direction] || ['', ''];
-    h += '<div class="slgchg"><div class="slgch"><b>' + esc(r.title || '—') + '</b>' +
-      (dir[0] ? '<span class="slgdir ' + dir[1] + '">' + dir[0] + '</span>' : '') + '</div>' +
-      '<div class="slgln"><span class="k">الخانة:</span><span class="old">' + esc(r.field || '—') + '</span></div>' +
-      '<div class="slgln"><span class="k">من:</span>' + slgVal(r.old) + '</div>' +
-      '<div class="slgln"><span class="k">إلى:</span>' + slgVal(r.new) + '</div>' +
-      (r.conflict || (r.reason && /تعارض/.test(r.reason))
-        ? '<div class="slgcf">' + esc(r.reason || 'تعارض') + '</div>' : '') + '</div>';
+  slgGroups(ok).forEach(g => {
+    const dirs = Array.from(new Set(g.rows.map(r => (r.direction === 'up' ? 'up' : 'down'))));
+    const dir = dirs.length === 1 ? (SLG_DIR[dirs[0]] || ['', '']) : ['', ''];
+    h += '<div class="slgchg"><div class="slgch"><b>' + esc(g.title) + '</b>' +
+      (dir[0] ? '<span class="slgdir ' + dir[1] + '">' + dir[0] + '</span>' : '') + '</div>';
+    g.rows.forEach(r => {
+      h += slgLine(r, dirs.length > 1);
+      if (r.conflict || (r.reason && /تعارض/.test(r.reason)))
+        h += '<div class="slgcf">' + esc(r.reason || 'تعارض') + '</div>';
+    });
+    h += '</div>';
   });
   if (bad.length) {
     h += '<div class="slgsec"><span>ما تم رفضه</span><i></i></div>';
-    bad.forEach(r => {
-      h += '<div class="slgrej"><div class="t">' + esc(r.title || '—') + ' — ' + esc(r.field || '') + '</div>' +
-        '<div class="r">' + esc(r.reason || 'مرفوض') + '</div></div>';
+    slgGroups(bad).forEach(g => {
+      h += '<div class="slgrej"><div class="t">' + esc(g.title) + '</div>' +
+        g.rows.map(r => '<div class="r">' + (r.field ? esc(r.field) + ': ' : '') +
+          esc(r.reason || 'مرفوض') + '</div>').join('') + '</div>';
     });
   }
   return h;
