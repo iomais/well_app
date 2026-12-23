@@ -248,31 +248,57 @@ def sync_pull_route():
     return jsonify(store.sync_pull())
 
 
+def lan_ips():
+    """عناوين الجهاز على الشبكة المحلية، الأنسب للاستخدام الأول.
+
+    الراوتر (أو الهوت سبوت) بيدّي الكمبيوتر عنوان جديد كل ما الشبكة تتغير، فبنرجّع
+    كل العناوين المحلية عندنا عشان الصفحة تعرضهم كلهم، والتطبيق يجرّبهم كلهم.
+    """
+    out = []
+
+    def add(ip):
+        ip = (ip or "").strip()
+        if not ip or ip.startswith("127.") or ip in out:
+            return
+        if not re.match(r"^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)", ip):
+            return
+        out.append(ip)
+
+    # 1) العنوان اللي الراوت الافتراضي بيمشي منه (أغلب الظن اللي التليفون شايفه)
+    for target in ("192.168.1.1", "192.168.43.1", "8.8.8.8"):
+        sock = None
+        try:
+            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            sock.settimeout(0.4)
+            sock.connect((target, 80))
+            add(sock.getsockname()[0])
+        except OSError:
+            pass
+        finally:
+            if sock is not None:
+                try:
+                    sock.close()
+                except OSError:
+                    pass
+
+    # 2) باقي كروت الشبكة على الجهاز
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            add(info[4][0])
+    except OSError:
+        pass
+    return out
+
+
 def lan_ip():
-    """عنوان الجهاز على الشبكة المحلية (اللي التليفون بيستخدمه)، أو '' لو مفيش شبكة."""
-    sock = None
-    try:
-        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        sock.settimeout(0.6)
-        sock.connect(("192.168.1.1", 80))   # مش بيبعت بيانات، بس بيختار كارت الشبكة
-        ip = sock.getsockname()[0]
-        if ip and not ip.startswith("127."):
-            return ip
-    except OSError:
-        pass
-    finally:
-        if sock is not None:
-            try:
-                sock.close()
-            except OSError:
-                pass
-    try:
-        ip = socket.gethostbyname(socket.gethostname())
-        if ip and not ip.startswith("127."):
-            return ip
-    except OSError:
-        pass
-    return ""
+    ips = lan_ips()
+    return ips[0] if ips else ""
+
+
+@app.get("/api/sync/ping")
+def sync_ping():
+    """التطبيق بيسأل: مين في الشبكة ده عليه البرنامج؟ بيرد من غير توكن، وبيعرّف نفسه بس."""
+    return jsonify(app="wells", ok=True, port=request_port())
 
 
 def request_port():
@@ -341,16 +367,21 @@ function cp(id, b){var el=document.getElementById(id);var txt=el.textContent;
         html = html.replace('<h1>كود المزامنة</h1>', '<h1>إعدادات المزامنة</h1>')
         # عنوان التليفون لازم يبقى IP الجهاز على الواي فاي، مش 127.0.0.1
         port = request_port()
-        ip = lan_ip()
+        ips = lan_ips()
         local_url = "http://127.0.0.1:%s" % port
         url_card = ('<div class="card"><div class="k">لينك الموقع</div>\n'
                     '  <div class="v"><code id="u">__URL__</code>'
                     '<button type="button" onclick="cp(\'u\',this)">نسخ</button></div></div>')
-        if ip:
-            cards = ('<div class="card"><div class="k">للتليفون — ده اللي تكتبه في خانة «عنوان الكمبيوتر»</div>\n'
-                     '  <div class="v"><code id="u">__LAN__</code>'
-                     '<button type="button" onclick="cp(\'u\',this)">نسخ</button></div></div>\n'
-                     '<div class="card"><div class="k">على الكمبيوتر نفسه — مش للتليفون</div>\n'
+        if ips:
+            parts = []
+            for i, one in enumerate(ips):
+                label = ('للتليفون — ده اللي تكتبه في خانة «عنوان الكمبيوتر»' if i == 0
+                         else 'للتليفون — جرّب ده لو اللي فوق مش شغال')
+                parts.append('<div class="card"><div class="k">%s</div>\n'
+                             '  <div class="v"><code id="u%d">http://%s:%s</code>'
+                             '<button type="button" onclick="cp(\'u%d\',this)">نسخ</button></div></div>'
+                             % (label, i, one, port, i))
+            cards = ''.join(parts) + ('<div class="card"><div class="k">على الكمبيوتر نفسه — مش للتليفون</div>\n'
                      '  <div class="v"><code id="c">__LOCAL__</code>'
                      '<button type="button" onclick="cp(\'c\',this)">نسخ</button></div></div>')
         else:
@@ -362,11 +393,11 @@ function cp(id, b){var el=document.getElementById(id);var txt=el.textContent;
                      '  <div class="v"><code id="c">__LOCAL__</code>'
                      '<button type="button" onclick="cp(\'c\',this)">نسخ</button></div></div>')
         html = html.replace(url_card, cards)
-        html = html.replace("__LAN__", "http://%s:%s" % (ip, port)).replace("__LOCAL__", local_url)
+        html = html.replace("__LOCAL__", local_url)
         html = html.replace(
             'دي البيانات اللي التطبيق محتاجها مرة واحدة. انسخ الاتنين وحطّهم في التطبيق من زرار «إعدادات».',
-            'العنوان الأول هو عنوان الكمبيوتر على الواي فاي — ده اللي التطبيق محتاجه. '
-            'عنوان 127.0.0.1 بيشتغل على الكمبيوتر نفسه بس ومش هيفتح من التليفون.')
+            'التطبيق بيدوّر على الكمبيوتر في الشبكة لوحده، فمش محتاج تكتب حاجة كل مرة. '
+            'العنوان هنا للتليفون — عنوان 127.0.0.1 بيشتغل على الكمبيوتر نفسه بس ومش هيفتح من التليفون.')
         html = html.replace(
             '<ol><li>افتح التطبيق واضغط زرار «إعدادات».</li>\n'
             '<li>الصق لينك الموقع، وبعده كود المزامنة.</li>\n'
