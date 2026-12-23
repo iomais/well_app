@@ -908,25 +908,7 @@ function openSyncLog() {
     const rej = rows.filter(r => r.status !== 'ok');
     nOk += ok.length; nRej += rej.length;
     html += '<div class="slgbatch"><div class="slgbh"><b>' + esc(b.ts || '') + '</b><i></i></div>';
-    ok.forEach(r => {
-      const down = r.direction !== 'up';
-      html += '<div class="slgchg">'
-        + '<div class="slgch"><b>' + esc(r.title || '') + (r.field ? ' · ' + esc(r.field) : '') + '</b>'
-        + '<span class="slgdir ' + (down ? 'down' : 'up') + '">'
-        + (down ? 'تم التنزيل من الكمبيوتر' : 'تم الرفع من التليفون') + '</span></div>'
-        + '<div class="slgln"><span class="k">من:</span><span class="old">' + (isBlank(r.old) ? 'فارغ' : esc(r.old)) + '</span></div>'
-        + '<div class="slgln"><span class="k">إلى:</span>' + ltrSpan(isBlank(r.new) ? 'فارغ' : r.new) + '</div>'
-        + (r.conflict || (r.reason && /تعارض/.test(r.reason))
-            ? '<div class="slgcf">' + esc(r.reason || 'تعارض') + '</div>' : '')
-        + '</div>';
-    });
-    if (rej.length) {
-      html += '<div class="slgsec"><span>ما تم رفضه</span><i></i></div>';
-      rej.forEach(r => {
-        html += '<div class="slgrej"><div class="t">' + esc(r.title || '') + '</div>'
-          + '<div class="r">' + esc(r.reason || 'مرفوض') + '</div></div>';
-      });
-    }
+    html += syncLogCards(ok) + syncLogRejected(rej);
     html += '</div>';
   });
   if (sub) sub.textContent = bs.length + ' عملية مزامنة · ' + nOk + ' تغيير · ' + nRej + ' مرفوض';
@@ -935,6 +917,58 @@ function openSyncLog() {
   if (hint0) hint0.hidden = !(body && body.scrollHeight > body.clientHeight + 4);
   box.hidden = false;
   document.body.classList.add('modal');
+}
+
+/* كارت واحد لكل سجل: السجل مرة واحدة وجواه كل الخانات اللي اتغيّرت */
+function syncLogGroups(rows) {
+  const out = [], map = new Map();
+  (rows || []).forEach(r => {
+    const key = (r.coll || '') + '|' + (r.title || '');
+    let g = map.get(key);
+    if (!g) { g = {title: r.title || '', rows: []}; map.set(key, g); out.push(g); }
+    g.rows.push(r);
+  });
+  return out;
+}
+function syncLogValue(v) {
+  return isBlank(v) ? 'فارغ' : v;
+}
+function syncLogCards(rows) {
+  let html = '';
+  syncLogGroups(rows).forEach(g => {
+    const dirs = Array.from(new Set(g.rows.map(r => (r.direction === 'up' ? 'up' : 'down'))));
+    const one = dirs.length === 1;
+    const down = dirs[0] !== 'up';
+    html += '<div class="slgchg">'
+      + '<div class="slgch"><b>' + esc(g.title) + '</b>'
+      + (one ? '<span class="slgdir ' + (down ? 'down' : 'up') + '">'
+          + (down ? 'تم التنزيل من الكمبيوتر' : 'تم الرفع من التليفون') + '</span>' : '')
+      + '</div>';
+    g.rows.forEach(r => {
+      const d = r.direction === 'up' ? 'up' : 'down';
+      html += '<div class="slgln"><span class="k">' + esc(r.field || '—') + '</span>'
+        + '<span class="old">' + esc(syncLogValue(r.old)) + '</span>'
+        + '<span class="ar">←</span>' + ltrSpan(syncLogValue(r.new))
+        + (one ? '' : ' <span class="slgdir ' + d + '">'
+            + (d === 'up' ? 'تم الرفع من التليفون' : 'تم التنزيل من الكمبيوتر') + '</span>')
+        + '</div>';
+      if (r.conflict || (r.reason && /تعارض/.test(r.reason)))
+        html += '<div class="slgcf">' + esc(r.reason || 'تعارض') + '</div>';
+    });
+    html += '</div>';
+  });
+  return html;
+}
+function syncLogRejected(rows) {
+  if (!rows || !rows.length) return '';
+  let html = '<div class="slgsec"><span>ما تم رفضه</span><i></i></div>';
+  syncLogGroups(rows).forEach(g => {
+    html += '<div class="slgrej"><div class="t">' + esc(g.title) + '</div>'
+      + g.rows.map(r => '<div class="r">' + (r.field ? esc(r.field) + ': ' : '')
+          + esc(r.reason || 'مرفوض') + '</div>').join('')
+      + '</div>';
+  });
+  return html;
 }
 
 /* سطر تذكير واحد لو فيه تعارضات */
@@ -958,27 +992,7 @@ function showSyncLog(batch) {
   document.getElementById('slgsub').textContent =
     (batch && batch.ts ? batch.ts + ' · ' : '') + okRows.length + ' تغييرات · ' + rejRows.length + ' مرفوضة';
 
-  let html = '';
-  okRows.forEach(r => {
-    const down = r.direction !== 'up';
-    html += '<div class="slgchg">'
-      + '<div class="slgch"><b>' + esc(r.title || '') + (r.field ? ' · ' + esc(r.field) : '') + '</b>'
-      + '<span class="slgdir ' + (down ? 'down' : 'up') + '">'
-      + (down ? 'تم التنزيل من الكمبيوتر' : 'تم الرفع من التليفون') + '</span></div>'
-      + '<div class="slgln"><span class="k">من:</span><span class="old">' + (isBlank(r.old) ? 'فارغ' : esc(r.old)) + '</span></div>'
-      + '<div class="slgln"><span class="k">إلى:</span>' + ltrSpan(isBlank(r.new) ? 'فارغ' : r.new) + '</div>'
-      + (r.conflict || (r.reason && /تعارض/.test(r.reason))
-          ? '<div class="slgcf">' + esc(r.reason || 'تعارض') + '</div>' : '')
-      + '</div>';
-  });
-  if (rejRows.length) {
-    html += '<div class="slgsec"><span>ما تم رفضه</span><i></i></div>';
-    rejRows.forEach(r => {
-      html += '<div class="slgrej"><div class="t">' + esc(r.title || '')
-        + (r.field ? ' · ' + esc(r.field) : '') + '</div>'
-        + '<div class="r">' + esc(r.reason || 'مرفوض') + '</div></div>';
-    });
-  }
+  let html = syncLogCards(okRows) + syncLogRejected(rejRows);
   html = conflictHintHtml(rows) + html;
   document.getElementById('slgb').innerHTML = html || '<div class="muted" style="padding:14px">لا توجد تغييرات.</div>';
 }
