@@ -299,20 +299,37 @@ function upRow(o) {
   return out;
 }
 
-function dms(s) { // 4°53'28.1"S 35°52'07.2"E  أو  -4.891124, 35.86866  -> {lat,lng}
-  let t = String(s == null ? '' : s).trim();
-  if (!t || t.toLowerCase() === 'null') return null;
-  const m = [...t.matchAll(/(\d+(?:\.\d+)?)°\s*(?:(\d+(?:\.\d+)?)'\s*)?(?:(\d+(?:\.\d+)?)"\s*)?([NSEW])/gi)];
-  if (m.length >= 2) {
-    const c = x => { const v = (+x[1]) + (+(x[2] || 0)) / 60 + (+(x[3] || 0)) / 3600; return 'SW'.includes(x[4].toUpperCase()) ? -v : v; };
-    return {lat: c(m[0]), lng: c(m[1])};
-  }
-  const d = t.match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);
-  if (d) {
-    const la = parseFloat(d[1]), lo = parseFloat(d[2]);
-    if (Math.abs(la) <= 90 && Math.abs(lo) <= 180) return {lat: la, lng: lo};
-  }
-  return null;
+function dms(s) { // أي صيغة: «-4.891124, 35.86866» أو «-4.89 35.86» أو 4°53'28.1"S 35°52'07.2"E
+  const one = t => {
+    t = String(t == null ? '' : t).trim();
+    if (!t || t.toLowerCase() === 'null') return null;
+    const d = t.match(/^(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)$/);
+    if (d) {
+      const la = parseFloat(d[1]), lo = parseFloat(d[2]);
+      if (isFinite(la) && isFinite(lo) && Math.abs(la) <= 90 && Math.abs(lo) <= 180) return {lat: la, lng: lo};
+      return null;
+    }
+    const re = /(-?\d+(?:\.\d+)?)\s*(?:°|deg|d)?\s*(?:(\d+(?:\.\d+)?)\s*(?:'|′|m)?\s*)?(?:(\d+(?:\.\d+)?)\s*(?:"|″|s)?\s*)?([NSEW])/gi;
+    const parts = [...t.matchAll(re)];
+    if (parts.length < 2) return null;
+    const val = x => {
+      let v = Math.abs(parseFloat(x[1])) + (parseFloat(x[2] || '0') / 60) + (parseFloat(x[3] || '0') / 3600);
+      const h = x[4].toUpperCase();
+      if (h === 'S' || h === 'W') v = -v;
+      else if (parseFloat(x[1]) < 0) v = -v;
+      return v;
+    };
+    const a = val(parts[0]), b = val(parts[1]);
+    const la = parts[0][4].toUpperCase() === 'N' || parts[0][4].toUpperCase() === 'S' ? a : b;
+    const lo = parts[0][4].toUpperCase() === 'N' || parts[0][4].toUpperCase() === 'S' ? b : a;
+    if (Math.abs(la) > 90 || Math.abs(lo) > 180) return null;
+    return {lat: la, lng: lo};
+  };
+  const first = one(s);
+  if (first) return first;
+  const raw = String(s == null ? '' : s);
+  const fixed = raw.replace(/(\d),(\d)/g, '$1.$2');
+  return fixed !== raw ? one(fixed) : null;
 }
 /* رقم للعرض والمزامنة: 170 مش 170.0، واللي فيه كسور يفضل زي ما هو (170.5) */
 function numText(v){
