@@ -31,6 +31,27 @@ object WellsDb {
     )
     private val SELECT_COLS = listOf("id") + COLS
 
+    /** الأعمدة الرقمية: كلها أعداد صحيحة في القاعدة (170 مش 170.0). */
+    private val INT_COLS = mapOf(
+        "wells" to listOf("depth"),
+        "waitlist" to listOf("priority"),
+        "inv_items" to listOf("qty_per_well", "price", "stock"),
+        "inv_purchases" to listOf("total_cost", "wells_count"),
+        "inv_purchase_items" to listOf("qty", "cost"),
+        "inv_issues" to listOf("org_cost"),
+        "inv_issue_items" to listOf("qty", "cost")
+    )
+    private val NUM_COLS = setOf("depth")
+
+    /** الرقم الصحيح يفضل صحيح (170 مش 170.0)، واللي فيه كسور يفضل زي ما هو (170.5). */
+    internal fun numText(v: String?): String {
+        val s = (v ?: "").trim()
+        if (s.isEmpty() || s.equals("null", true)) return ""
+        val d = s.toDoubleOrNull() ?: return s
+        if (d.isNaN() || d.isInfinite() || kotlin.math.abs(d) >= 1e15) return s
+        return if (d == floor(d)) d.toLong().toString() else s
+    }
+
     private val WAIT_TEXT = listOf("village", "area", "visited_by", "guide_name", "guide_phone", "notes")
 
 
@@ -252,9 +273,62 @@ object WellsDb {
                         "device TEXT NOT NULL, coll TEXT, title TEXT, field TEXT, old_value TEXT, " +
                         "new_value TEXT, direction TEXT, status TEXT NOT NULL, reason TEXT)"
                 )
+                // الأرقام: الأعمدة الرقمية تبقى INTEGER في القاعدة نفسها (آمنة لو اتنفذت كل مرة)
+                intColumns(d)
             }
         } catch (e: Exception) {
             // لو الترقية فشلت منسيبش التطبيق يقف؛ الشاشة هتشتغل بالقديم
+        }
+    }
+
+    /**
+     * مرة واحدة (وقابلة للتكرار): أي عمود رقمي لسه مش INTEGER بيتعاد بناء الجدول بـINTEGER،
+     * عشان 170 تتخزن وتتقري 170 مش 170.0. أي كسر حقيقي بيفضل زي ما هو — مفيش تقريب.
+     */
+    private fun intColumns(d: SQLiteDatabase) {
+        for ((t, cols) in INT_COLS) {
+            val names = ArrayList<String>()
+            val types = HashMap<String, String>()
+            d.rawQuery("PRAGMA table_info($t)", null).use { c ->
+                while (c.moveToNext()) {
+                    val n = c.getString(1)
+                    names.add(n)
+                    types[n] = (c.getString(2) ?: "").uppercase()
+                }
+            }
+            if (names.isEmpty()) continue
+            val need = cols.filter { types.containsKey(it) && !(types[it] ?: "").contains("INT") }
+            if (need.isEmpty()) continue
+            val ddl = d.rawQuery("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", arrayOf(t)).use { c ->
+                if (c.moveToNext()) c.getString(0) else null
+            } ?: continue
+            var newDdl = ddl
+            for (c0 in need) {
+                newDdl = Regex("(?i)(\\b" + Regex.escape(c0) + "\\b\\s+)(REAL|FLOAT|DOUBLE|NUMERIC|DECIMAL|TEXT)")
+                    .replaceFirst(newDdl, "\$1INTEGER")
+            }
+            val tmp = t + "__int"
+            newDdl = Regex("(?i)CREATE\\s+TABLE\\s+(IF\\s+NOT\\s+EXISTS\\s+)?[\"`\\[]?" + Regex.escape(t) + "[\"`\\]]?")
+                .replaceFirst(newDdl, "CREATE TABLE $tmp")
+            val collist = names.joinToString(", ") { "\"$it\"" }
+            val expr = names.joinToString(", ") { n ->
+                if (need.contains(n))
+                    "CASE WHEN \"$n\" = CAST(\"$n\" AS INTEGER) THEN CAST(\"$n\" AS INTEGER) ELSE \"$n\" END"
+                else "\"$n\""
+            }
+            try {
+                d.beginTransaction()
+                d.execSQL("DROP TABLE IF EXISTS $tmp")
+                d.execSQL(newDdl)
+                d.execSQL("INSERT INTO $tmp ($collist) SELECT $expr FROM $t")
+                d.execSQL("DROP TABLE $t")
+                d.execSQL("ALTER TABLE $tmp RENAME TO $t")
+                d.setTransactionSuccessful()
+            } catch (e: Exception) {
+                // فشل التحويل: الجدول القديم زي ما هو
+            } finally {
+                d.endTransaction()
+            }
         }
     }
 
@@ -446,7 +520,10 @@ object WellsDb {
             var touched = false
             val nowTs = isoNow()
             COLS.forEachIndexed { i, k ->
-                if ((oldVals[k] ?: "") != vals[i]) { ft.put(k, nowTs); touched = true }
+                val oldV = oldVals[k] ?: ""
+                // الأرقام بتتقارن كأرقام: 170 و170.0 نفس الحاجة، مش تعديل
+                val same = if (k in NUM_COLS) numText(oldV) == numText(vals[i]) else oldV == vals[i]
+                if (!same) { ft.put(k, nowTs); touched = true }
             }
             if (touched) {
                 db.execSQL("UPDATE wells SET ftimes=? WHERE id=?", arrayOf<Any?>(ft.toString(), id))
@@ -474,7 +551,12 @@ object WellsDb {
     private fun rowJson(c: Cursor): JSONObject {
         val row = JSONObject()
         for (i in SELECT_COLS.indices) {
-            if (c.isNull(i)) row.put(SELECT_COLS[i], JSONObject.NULL) else row.put(SELECT_COLS[i], c.getString(i))
+            if (c.isNull(i)) {
+                row.put(SELECT_COLS[i], JSONObject.NULL)
+            } else {
+                val raw = c.getString(i)
+                row.put(SELECT_COLS[i], if (SELECT_COLS[i] in NUM_COLS) numText(raw) else raw)
+            }
         }
         return row
     }

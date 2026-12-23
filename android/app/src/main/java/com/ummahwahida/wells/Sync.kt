@@ -51,7 +51,10 @@ object Sync {
             db.rawQuery("SELECT id,${WELL_COLS.joinToString(",")} FROM wells ORDER BY id", null).use { c ->
                 while (c.moveToNext()) {
                     val o = JSONObject().put("n", c.getInt(0))
-                    WELL_COLS.forEachIndexed { i, k -> putText(o, k, c.getString(i + 1)) }
+                    WELL_COLS.forEachIndexed { i, k ->
+                        val raw = c.getString(i + 1)
+                        putText(o, k, if (k == "depth") WellsDb.numText(raw) else raw)
+                    }
                     wells.put(o)
                 }
             }
