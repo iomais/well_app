@@ -175,7 +175,8 @@ def normalize_locations():
             shutil.copy2(DB_PATH, bak)
         except OSError:
             return {"changed": 0, "unknown": []}
-        now_ts = dt.datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
+        # أوقات الخانات بتتكتب UTC زي كل أوقات المزامنة (التوقيت المحلي بيكسر المقارنة)
+        now_ts = _now_iso()
         for new, wid in todo:
             row = con.execute("select ifnull(ftimes,'{}') from wells where id=?", (wid,)).fetchone()
             try:
@@ -1396,21 +1397,39 @@ def sync_push(rows, batch=None, app_log=None):
                             "reason": "تعارض — عُدِّل على الكمبيوتر بعد آخر مزامنة.",
                         })
                         continue
-                    # ممنوع مسح قيمة موجودة على الكمبيوتر بقيمة فاضية جاية من التليفون
+                    # المسح بقى تعديل زي أي تعديل: القيمة الفاضية الجاية من التليفون
+                    # بتتقبل لو معاها وقت أحدث من وقت الخانة على الكمبيوتر.
+                    # لو مفيش وقت أحدث (جهاز قديم أو جهاز مالهوش قيمة) بنرفضها،
+                    # فمفيش مسح بيحصل بالغلط.
                     if cur:
+                        srv_ft0 = _ft_load(cur)
                         for f in list(doc.keys()):
                             nv, ov = doc.get(f), cur.get(f)
                             blank_new = nv is None or str(nv).strip() == ""
                             blank_old = ov is None or str(ov).strip() == ""
-                            if blank_new and not blank_old:
-                                del doc[f]
+                            if not (blank_new and not blank_old):
+                                continue
+                            s_t = str(srv_ft0.get(f) or "").strip()
+                            p_t = str(ph_ft.get(f) or "").strip()
+                            real_s = bool(s_t) and s_t != SEED_FTIME
+                            real_p = bool(p_t) and p_t != SEED_FTIME
+                            if real_p and (not real_s or p_t > s_t):
                                 log_rows.append({
                                     "ts": ts, "batch": batch, "device": "app", "coll": coll,
                                     "title": row_title(coll, cur), "field": f,
                                     "old": str(ov), "new": "",
-                                    "direction": "up", "status": "rejected",
-                                    "reason": "مرفوض — القيمة موجودة على الكمبيوتر ومش هتتمسح",
+                                    "direction": "up", "status": "ok",
+                                    "reason": "مسح من التليفون — " + p_t,
                                 })
+                                continue
+                            del doc[f]
+                            log_rows.append({
+                                "ts": ts, "batch": batch, "device": "app", "coll": coll,
+                                "title": row_title(coll, cur), "field": f,
+                                "old": str(ov), "new": "",
+                                "direction": "up", "status": "rejected",
+                                "reason": "مرفوض — مفيش وقت أحدث للمسح",
+                            })
                     # مقارنة على مستوى الخانة: الخانة الأحدث وقتًا هي اللي تكسب
                     if cur:
                         srv_ft = _ft_load(cur)
