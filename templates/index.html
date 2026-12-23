@@ -756,7 +756,7 @@ document.addEventListener('click', e => {
 document.addEventListener('keydown', e => { if (e.key === 'Escape') slgCloseAll(); });
 
 // ===== النسخة الاحتياطية: تنزيل واسترجاع =====
-if ($('#bk')) $('#bk').onclick = () => { location.href = '/backup.json'; setTimeout(() => { slgOpen(); }, 600); };
+if ($('#bk')) $('#bk').onclick = () => { location.href = (window.wellsTabUrl ? wellsTabUrl('/backup.json') : '/backup.json'); setTimeout(() => { slgOpen(); }, 600); };
 // تقرا أي صيغة نسخة احتياطية (الموقع أو التطبيق) وترجّع {wells,waitlist,inventory,purchases,issues}
 function bkData(j) {
   if (!j || typeof j !== 'object') return null;
