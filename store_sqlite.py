@@ -448,6 +448,23 @@ def log_batch(batch):
     return out
 
 
+# السجل محفوظ في القاعدة، وبنحتفظ بآخر عدد معيّن من عمليات المزامنة بس
+# عشان الملف ما يكبرش بلا حدود مع السنين.
+LOG_KEEP_BATCHES = 100
+
+
+def _prune_log(con):
+    """يحذف عمليات المزامنة الأقدم من آخر LOG_KEEP_BATCHES عملية."""
+    keep = [r[0] for r in con.execute(
+        "select batch from sync_log group by batch order by max(id) desc limit ?",
+        (LOG_KEEP_BATCHES,))]
+    if not keep:
+        return 0
+    marks = ",".join("?" * len(keep))
+    cur = con.execute("delete from sync_log where batch not in (%s)" % marks, keep)
+    return cur.rowcount
+
+
 def _log_insert(con, rows):
     for r in rows:
         con.execute(
@@ -457,6 +474,7 @@ def _log_insert(con, rows):
              r.get("coll") or "", r.get("title") or "", r.get("field") or "",
              r.get("old") or "", r.get("new") or "", r.get("direction") or "",
              r.get("status") or "ok", r.get("reason") or ""))
+    _prune_log(con)
 
 
 def db():
