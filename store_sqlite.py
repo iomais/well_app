@@ -233,7 +233,7 @@ COLLECTIONS = [WELLS, WAIT, INV, PUR, ISS]
 
 WELL_FIELDS = ["imam", "village", "area", "well_name", "well_no", "imam_phone", "location",
                "cycle", "start_date", "open_date", "depth", "last_visit", "deputy_phone",
-               "mayor_phone", "notes"]
+               "mayor_phone", "notes", "broken"]
 WAIT_FIELDS = ["village", "area", "visit_date", "visited_by", "guide_name", "imam", "imam_phone",
                "guide_phone", "priority", "notes", "well_id", "converted_at"]
 INV_FIELDS = ["name_ar", "name_en", "unit", "qty_per_well", "price", "stock"]
@@ -298,6 +298,7 @@ def _migrate_columns():
                 continue
             for name, ddl in (("deleted", "INTEGER NOT NULL DEFAULT 0"),
                               ("deleted_at", "TEXT"),
+                              ("broken", "INTEGER NOT NULL DEFAULT 0"),
                               ("updated_at", "TEXT")):
                 if name not in cols:
                     con.execute("ALTER TABLE %s ADD COLUMN %s %s" % (t, name, ddl))
@@ -923,7 +924,7 @@ def _canon(v):
 # ===================== الأرقام في القاعدة =====================
 # كل عمود رقمي بيتخزن عدد صحيح: 170 مش 170.0. أي قيمة فيها كسور حقيقية بتفضل زي ما هي.
 INT_COLS = {
-    "wells": ("depth",),
+    "wells": ("depth", "broken"),
     "waitlist": ("priority",),
     "inv_items": ("qty_per_well", "price", "stock"),
     "inv_purchases": ("total_cost", "wells_count"),

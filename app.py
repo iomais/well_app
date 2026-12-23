@@ -182,6 +182,16 @@ def edit_well(wid):
     return jsonify(store.save_well(d["uid"], payload()))
 
 
+@app.post("/api/wells/<int:wid>/broken")
+def set_well_broken(wid):
+    """تبديل عاطل/مفتوح: البئر اللي عليه تاريخ افتتاح بس. التواريخ مبتتلمسش."""
+    d = store._find(store.WELLS, wid)
+    if not d:
+        return jsonify(error="البئر غير موجود."), 404
+    val = 1 if (request.get_json(silent=True) or {}).get("broken") else 0
+    return jsonify(store.save_well(d["uid"], {"broken": val}))
+
+
 @app.delete("/api/wells/<int:wid>")
 def del_well(wid):
     d = store._find(store.WELLS, wid)
