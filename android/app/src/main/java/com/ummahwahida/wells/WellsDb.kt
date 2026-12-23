@@ -237,6 +237,14 @@ object WellsDb {
                 d.rawQuery("PRAGMA table_info(waitlist)", null).use { c ->
                     while (c.moveToNext()) cols.add(c.getString(1))
                 }
+                // عمود «عاطل» (تبديل مفتوح/عاطل) للنسخ القديمة
+                val wcols = HashSet<String>()
+                d.rawQuery("PRAGMA table_info(wells)", null).use { c ->
+                    while (c.moveToNext()) wcols.add(c.getString(1))
+                }
+                if (!wcols.contains("broken")) {
+                    d.execSQL("ALTER TABLE wells ADD COLUMN broken INTEGER NOT NULL DEFAULT 0")
+                }
                 if (!cols.contains("guide_name")) {
                     d.execSQL("ALTER TABLE waitlist ADD COLUMN guide_name TEXT")
                 }

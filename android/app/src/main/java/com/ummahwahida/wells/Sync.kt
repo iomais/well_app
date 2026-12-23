@@ -21,7 +21,7 @@ object Sync {
     private val WELL_COLS = listOf(
         "imam", "village", "area", "well_name", "well_no", "imam_phone",
         "location", "cycle", "start_date", "open_date", "depth", "last_visit",
-        "deputy_phone", "mayor_phone", "notes"
+        "deputy_phone", "mayor_phone", "notes", "broken"
     )
 
     private fun put(o: JSONObject, k: String, v: Any?) {
