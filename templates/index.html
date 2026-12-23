@@ -313,6 +313,14 @@ function dms(s) { // 4°53'28.1"S 35°52'07.2"E  أو  -4.891124, 35.86866  -> {
   }
   return null;
 }
+/* رقم للعرض والمزامنة: 170 مش 170.0، واللي فيه كسور يفضل زي ما هو (170.5) */
+function numText(v){
+  if(v==null) return '';
+  const s=String(v).trim();
+  if(!s||s.toLowerCase()==='null') return '';
+  const n=Number(s);
+  return isFinite(n)?String(n):s;
+}
 /* 2026-03-01 -> 01/03/2026 (للعرض بس؛ التخزين ISO) */
 function fmtDate(v){
   const s=String(v??'').trim();
@@ -330,7 +338,7 @@ function cell(r,k){
   const v=upText(k, r[k]); if(v==null||v==='') return '<span style="color:var(--mute)">—</span>';
   if(k==='location'){const p=dms(v); const t=locText(v); return p?`<a class="ltr" target="_blank" href="https://www.google.com/maps?q=${p.lat},${p.lng}">${esc(t)}</a>`:esc(t)}
   if(k.includes('phone')) return `<a class="ltr" href="tel:${esc(v)}">${esc(v)}</a>`;
-  if(k==='depth') return esc(v)+' م';
+  if(k==='depth') return esc(numText(v))+' م';
   if(/date|visit/.test(k)) return `<span class="ltr">${esc(fmtDate(v))}</span>`;
   if(k==='well_no') return `<span class="ltr">${esc(v)}</span>`;
   if(k==='notes'){const t=String(v);return `<span title="${esc(t)}">${esc(t.length>40?t.slice(0,40)+'…':t)}</span>`}
@@ -457,11 +465,15 @@ function render(){
 function openForm(r,pre){
   const src=r||pre||null; waitId=pre?pre.waitId:null;
   editId=r?r.id:null; $('#dt').textContent=r?'تعديل بئر':'إضافة بئر جديد';
-  $('#fields').innerHTML=FIELDS.map(f=>f.key==='notes'
-    ? `<label>${f.label}<textarea name="notes" rows="3" style="width:100%">${esc(src?src[f.key]:'')}</textarea></label>`
+  $('#fields').innerHTML=FIELDS.map(f=>{
+    const raw=src?src[f.key]:'';
+    const val=f.type==='number'?numText(raw):raw;
+    return f.key==='notes'
+    ? `<label>${f.label}<textarea name="notes" rows="3" style="width:100%">${esc(raw)}</textarea></label>`
     : f.type==='date'
-    ? `<label>${f.label}${DatePick.html(f.key, src?src[f.key]:'')}</label>`
-    : `<label>${f.label}<input name="${f.key}" type="${f.type==='number'?'number':f.type}" ${f.type==='number'?'step="any"':''} value="${esc(src?src[f.key]:'')}" ${/phone|well_no|location/.test(f.key)?'dir="ltr" style="text-align:right"':''}></label>`).join('');
+    ? `<label>${f.label}${DatePick.html(f.key, raw)}</label>`
+    : `<label>${f.label}<input name="${f.key}" type="${f.type==='number'?'number':f.type}" ${f.type==='number'?'step="any"':''} value="${esc(val)}" ${/phone|well_no|location/.test(f.key)?'dir="ltr" style="text-align:right"':''}></label>`;
+  }).join('');
   bindUpper($('#f'));
   $('#dlg').showModal();
 }

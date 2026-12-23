@@ -67,6 +67,8 @@ function dms(s) {
 
 function popupHtml(r) {
   const p = dms(r.location);
+  /* رقم للعرض: 170 مش 170.0 */
+  const numText = v => { const s = String(v == null ? '' : v).trim(); if (!s || s.toLowerCase() === 'null') return ''; const n = Number(s); return isFinite(n) ? String(n) : s; };
   const line = (k, v) => blank(v) ? '' : `<div class="mrow"><span>${k}</span><b>${esc(v)}</b></div>`;
   const gmap = p ? `<a class="mgo" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${p.lat},${p.lng}">افتح في خرائط جوجل</a>` : '';
   return `<div class="mpop">
@@ -75,7 +77,7 @@ function popupHtml(r) {
     ${line('الحي', r.area)}
     ${line('الإمام', r.imam)}
     ${line('تليفون الإمام', r.imam_phone)}
-    ${line('العمق', r.depth)}
+    ${line('العمق', numText(r.depth))}
     ${line('آخر مرور', r.last_visit)}
     ${gmap}
   </div>`;
