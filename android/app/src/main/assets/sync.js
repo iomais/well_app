@@ -132,6 +132,35 @@ const canon = v => {
   return JSON.stringify(normScalar(v));
 };
 
+/* وقت تعديل التليفون لكل خانة على حدة.
+   بعض الخانات بتتكتب من غير ما القاعدة تسجّل وقتها (زي شيب عاطل)، فبنحتفظ
+   بوقت الدوسة هنا، والمزامنة بترفع الخانة بوقتها الحقيقي مش بوقت المزامنة. */
+const EDIT_STAMP_KEY = 'wells.editstamp';
+function editStamps() {
+  try { return JSON.parse(localStorage.getItem(EDIT_STAMP_KEY) || '{}') || {}; } catch (e) { return {}; }
+}
+function clearEditStamps() {
+  try { localStorage.removeItem(EDIT_STAMP_KEY); } catch (e) { /* مش مشكلة */ }
+}
+/* بيدّي كل خانة اتعدلت على التليفون وقت تعديلها في ftimes، قبل مقارنة المزامنة */
+function stampLocalEdits(local) {
+  const m = editStamps();
+  if (!Object.keys(m).length) return;
+  for (const c of COLLS) {
+    for (const r of (local[c] || [])) {
+      let ft = {};
+      try { ft = JSON.parse(r.ftimes || '{}') || {}; } catch (e) { ft = {}; }
+      let touched = false;
+      for (const f of (SYNC_FIELDS[c] || [])) {
+        const ts = m[c + ':' + r.n + ':' + f];
+        if (!ts) continue;
+        if (!ft[f] || ts > ft[f]) { ft[f] = ts; touched = true; }
+      }
+      if (touched) r.ftimes = JSON.stringify(ft);
+    }
+  }
+}
+
 function shadowLoad() {
   try { return JSON.parse(localStorage.getItem(SYNC_SHADOW) || '{}') || {}; } catch (e) { return {}; }
 }
@@ -279,7 +308,7 @@ const FIELD_LABELS = {
   well_no: 'رقم البئر', imam_phone: 'رقم هاتف الإمام', location: 'الموقع', cycle: 'دورة المرور',
   start_date: 'تاريخ الحفر', open_date: 'تاريخ الافتتاح', depth: 'العمق',
   last_visit: 'تاريخ آخر مرور', deputy_phone: 'رقم النائب', mayor_phone: 'رقم العمدة',
-  notes: 'ملاحظات', visit_date: 'تاريخ الزيارة', visited_by: 'مَن قام بالزيارة',
+  notes: 'ملاحظات', broken: 'عاطل', visit_date: 'تاريخ الزيارة', visited_by: 'مَن قام بالزيارة',
   guide_phone: 'رقم هاتف المرشد', priority: 'الأولوية', name_ar: 'اسم الصنف',
   name_en: 'الاسم الإنجليزي', unit: 'الوحدة', qty_per_well: 'الكمية للبئر', price: 'السعر',
   stock: 'الرصيد', date: 'التاريخ', kind: 'النوع', wells_count: 'عدد الآبار',
@@ -289,7 +318,8 @@ const FIELD_LABELS = {
 
 const SYNC_FIELDS = {
   wells: ['imam', 'village', 'area', 'well_name', 'well_no', 'imam_phone', 'location', 'cycle',
-          'start_date', 'open_date', 'depth', 'last_visit', 'deputy_phone', 'mayor_phone', 'notes'],
+          'start_date', 'open_date', 'depth', 'last_visit', 'deputy_phone', 'mayor_phone', 'notes',
+          'broken'],
   waitlist: ['village', 'area', 'visit_date', 'visited_by', 'imam', 'imam_phone', 'guide_name',
              'guide_phone', 'priority', 'notes', 'well_id', 'converted_at'],
   inventory: ['name_ar', 'name_en', 'unit', 'qty_per_well', 'price', 'stock'],
@@ -679,6 +709,7 @@ async function syncNow() {
     // 0) الجديد على التليفون يترفع الأول وياخد رقمه
     const first = await pushNewRows(call('syncSnapshot'), shadow, await sitePull(), batch);
     const local = call('syncSnapshot');
+    stampLocalEdits(local);
 
     // 1) التغييرات المحلية الأول (مقارنة بآخر مزامنة) — قبل السحب
     const changes = localChanges(local, shadow);
@@ -739,6 +770,7 @@ async function syncNow() {
     }
     const pullLogs = fillLogs.concat(pcEdits.logs, dels.logs || []);
     sent = await sitePush(changes, batch, pullLogs);
+    clearEditStamps();   // أوقات التعديلات اللي اترفعت خلصت
     if (sent && sent.map && Object.keys(sent.map).length) {
       checkBridge(call('syncRemap', JSON.stringify(sent.map)), 'ترقيم الصفوف الجديدة');
     }
