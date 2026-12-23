@@ -150,6 +150,7 @@ th{font-size:12px}
 .slgbh{display:flex;align-items:center;gap:8px;margin:2px 0 6px}
 .slgbh b{font-size:12.5px;color:var(--brand);font-weight:700}
 .slgbh i{flex:1 1 auto;height:1px;background:var(--line)}
+.slgbh .tot{flex:none;font-size:11px;color:var(--mute);white-space:nowrap}
 .slgchg{border:1px solid var(--line);border-radius:10px;padding:7px 11px;margin-bottom:6px;background:var(--card)}
 .slgch{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px}
 .slgch b{font-size:13px;font-weight:700;min-width:0;overflow-wrap:anywhere}
@@ -688,7 +689,8 @@ function slgRender(data, opts) {
     const rows = b.rows || [];
     const nok = rows.filter(r => r.status === 'ok').length;
     const nbad = rows.length - nok;
-    if (all) h += '<div class="slgbatch"><div class="slgbh"><b>' + slgTime(b.ts) + '</b><i></i></div>';
+    if (all) h += '<div class="slgbatch"><div class="slgbh"><b>' + slgTime(b.ts) + '</b><i></i>' +
+      '<span class="tot">' + nok + ' تغيير · ' + nbad + ' مرفوض</span></div>';
     h += slgBatchHtml(b);
     if (all) h += '</div>';
     if (!all) {
