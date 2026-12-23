@@ -173,9 +173,31 @@ function localChanges(local, shadow) {
   const out = {};
   for (const c of COLLS) {
     const old = shadow[c] || {};
-    out[c] = (local[c] || [])
-      .filter(r => canon(r) !== canon(old[r.n]))
-      .map(r => (old[r.n] ? r : Object.assign({}, r, {new: true})));
+    const rows = [];
+    for (const r of (local[c] || [])) {
+      const S = old[r.n];
+      if (!S) {
+        // صف جديد على التليفون: بيتبعت كامل
+        rows.push(Object.assign({}, r, {new: true}));
+        continue;
+      }
+      if (canon(r) === canon(S)) continue;
+      const row = {n: r.n};
+      let any = false;
+      for (const f of (SYNC_FIELDS[c] || [])) {
+        if (canon(r[f]) !== canon(S[f])) {
+          row[f] = (r[f] === undefined ? null : r[f]);
+          any = true;
+        }
+      }
+      if (r.deleted && !S.deleted) { row.deleted = true; row.deleted_at = r.deleted_at || ''; any = true; }
+      // بنبعت الخانات اللي اتغيّرت بس. كده جهاز مالهوش قيمة في خانة
+      // ما بيبعتش فاضي يمسح بيه قيمة الجهاز التاني.
+      if (!any) continue;
+      if (r.ftimes) row.ftimes = r.ftimes;
+      rows.push(row);
+    }
+    out[c] = rows;
   }
   return out;
 }
@@ -382,11 +404,22 @@ function computeFills(local, remote, protect) {
       let hasConflict = false;
       for (const f of (SYNC_FIELDS[c] || [])) {
         if (!(f in r)) continue;
-        if (isBlank(r[f])) continue;                 // ممنوع نمسح قيمة على التليفون
-        const same = canon(r[f]) === canon(L[f]);
         const rT = ftOf(r, f), lT = ftOf(L, f);
         const SEED_T = '2026-01-01T00:00:00';
         const realR = !!rT && rT !== SEED_T, realL = !!lT && lT !== SEED_T;
+        if (isBlank(r[f])) {
+          // الكمبيوتر مسح الخانة: المسح بيتنفذ لو وقته أحدث من وقت التليفون
+          // (أو التليفون مالوش وقت أصلاً). لو التليفون أحدث، قيمته هي اللي تفضل وتترفع.
+          if (!isBlank(L[f]) && realR && (!realL || rT > lT)) {
+            row[f] = null;
+            any = true;
+            logs.push({coll: c, title: rowTitle(c, L), field: FIELD_LABELS[f] || f,
+              old: String(L[f]), new: '', direction: 'down', status: 'ok',
+              reason: 'مسح على الكمبيوتر — ' + iso(rT)});
+          }
+          continue;
+        }
+        const same = canon(r[f]) === canon(L[f]);
         if (same) continue;
         if (!realR && !realL) {          // مفيش وقت حقيقي: القاعدة القديمة
           if (prot.has(r.n)) continue;
@@ -478,8 +511,13 @@ function computeUpFills(local, remote, protect) {
       const row = {n: r.n};
       let any = false;
       for (const f of (SYNC_FIELDS[c] || [])) {
-        if (isBlank(L[f])) continue;
+        if (isBlank(L[f])) continue;      // جهاز مالهوش قيمة ما بيرفعش فاضي
         if (!isBlank(r[f])) continue;
+        const rT = ftOf(r, f), lT = ftOf(L, f);
+        const SEED_T = '2026-01-01T00:00:00';
+        const realR = !!rT && rT !== SEED_T, realL = !!lT && lT !== SEED_T;
+        // الكمبيوتر مسح الخانة: بنرفع قيمة التليفون بس لو وقتها أحدث من وقت المسح
+        if (realR && (!realL || rT >= lT)) continue;
         row[f] = L[f];
         any = true;
       }
