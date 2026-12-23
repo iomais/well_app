@@ -50,15 +50,23 @@ if not exist ".venv-local\Scripts\python.exe" (
   exit /b 1
 )
 call ".venv-local\Scripts\activate.bat"
-python -m pip install --quiet --upgrade pip
-python -m pip install --quiet flask openpyxl
+
+REM المكتبات بتتظبط مرة واحدة بس: لو موجودة بنعدي من غير نت خالص.
+python -c "import flask, openpyxl" >nul 2>nul
+if not errorlevel 1 goto deps_ok
+
+echo Installing Flask and openpyxl - needs the internet this one time...
+python -m pip install --quiet --disable-pip-version-check flask openpyxl
+python -c "import flask, openpyxl" >nul 2>nul
 if errorlevel 1 (
-  echo [!] Could not install Flask and openpyxl.
-  echo     Check the internet connection, then run this file again.
+  echo [!] Flask and openpyxl are not installed and there is no internet.
+  echo     Connect to the internet once, run this file again, and after that
+  echo     it works with no internet.
   echo.
   pause
   exit /b 1
 )
+:deps_ok
 
 echo.
 echo === 3) This computer address on the Wi-Fi ===
@@ -84,8 +92,8 @@ echo === 4) Starting the site ===
 echo   Keep this window open while you work.
 echo   To stop: close this window, or press Ctrl+C.
 echo.
-start "" http://127.0.0.1:%PORT%
-python app.py
+REM البرنامج هو اللي بيفتح المتصفح وبيشغّل نسخة واحدة بس
+python desktop.py
 
 echo.
 echo The site has stopped.

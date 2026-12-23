@@ -1,5 +1,5 @@
 """تطبيق ويب (Flask + قاعدة SQLite محلية) لإدارة آبار مؤسسة أمة واحدة - واجهة من اليمين لليسار."""
-import hashlib, hmac, io, json, os, re, secrets, socket, datetime as dt
+import hashlib, hmac, io, json, os, re, secrets, socket, time, datetime as dt
 from flask import (Flask, Response, jsonify, redirect, render_template, request,
                    send_file, session, url_for)
 import openpyxl
@@ -13,7 +13,7 @@ if BACKEND == "firestore":
     BACKEND = "sqlite"
 import store_sqlite as store  # noqa: E402
 
-BASE = os.path.dirname(os.path.abspath(__file__))
+BASE = os.environ.get("WELLS_BASE") or os.path.dirname(os.path.abspath(__file__))
 DB = os.path.join(BASE, "data", "wells.db")          # القاعدة القديمة: للترحيل والنسخ بس
 
 # (العمود في قاعدة البيانات، العنوان العربي، نوع الحقل)
@@ -550,5 +550,104 @@ from waitlist import bp as waitlist_bp  # noqa: E402
 app.register_blueprint(inventory_bp)
 app.register_blueprint(waitlist_bp)
 init_inv()
+# ===================== تاب واحد بس =====================
+# البرنامج بيفتح تاب واحد في المتصفح، والتاب ده لوحده اللي بياخد القفل. أي تاب تاني
+# (عنوان متنسوخ من شريط العنوان، تاب جديد، أو العنوان مكتوب بالإيد) بيترفض من غير ما
+# يشوف أو يكتب أي بيانات. القفل بيطير لوحده لو التاب اتقفل أو المتصفح اتقفل: مفيش نبض
+# لمدة TAB_TTL ثانية، فأول تاب جديد (من أيقونة البرنامج) بياخده على طول — مفيش قفل دايم.
+TAB_TTL = 8.0
+# القفل بيشتغل بس لما البرنامج هو اللي بيشغّل السيرفر (نسخة الـexe أو run_local.bat).
+# تشغيل app.py لوحده للتطوير بيفضل زي ما هو، من غير قفل تاب.
+TAB_ON = bool(os.environ.get("WELLS_TAB_CLAIM") or os.environ.get("WELLS_TAB_SECRET"))
+TAB_LOCK = {"owner": "", "beat": 0.0, "last": "",
+            "claim": os.environ.get("WELLS_TAB_CLAIM") or secrets.token_urlsafe(16)}
+TAB_SECRET = os.environ.get("WELLS_TAB_SECRET", "")
+TAB_MSG = "البرنامج مفتوح في تاب تاني. اقفل التاب ده وارجع للتاب اللي فتحه البرنامج، أو دوس على أيقونة البرنامج من جديد."
+
+
+def _tab_alive():
+    return bool(TAB_LOCK["owner"]) and (time.time() - TAB_LOCK["beat"]) < TAB_TTL
+
+
+def _tab_of(req):
+    return req.headers.get("X-Wells-Tab") or req.args.get("tab") or ""
+
+
+@app.post("/api/tab/claim")
+def tab_claim():
+    """التاب اللي فتحه البرنامج بياخد القفل بتوكن لمرة واحدة."""
+    k = (request.get_json(silent=True) or {}).get("k") or ""
+    if not k or k != TAB_LOCK["claim"]:
+        return jsonify(ok=False, reason="used"), 409
+    if _tab_alive():
+        return jsonify(ok=False, reason="busy"), 409
+    TAB_LOCK["claim"] = ""                       # التوكن بيحرق نفسه: العنوان المنسوخ مابيشتغلش تاني
+    TAB_LOCK["owner"] = secrets.token_urlsafe(12)
+    TAB_LOCK["last"] = TAB_LOCK["owner"]
+    TAB_LOCK["beat"] = time.time()
+    return jsonify(ok=True, tab=TAB_LOCK["owner"])
+
+
+@app.post("/api/tab/beat")
+def tab_beat():
+    tab = (request.get_json(silent=True) or {}).get("tab") or _tab_of(request)
+    if tab and tab == TAB_LOCK["owner"]:
+        TAB_LOCK["beat"] = time.time()
+        return jsonify(ok=True)
+    # نفس التاب بيرجع بعد إعادة تحميل أو رجوع من تاب تاني: بياخد القفل تاني لو فاضي
+    if tab and tab == TAB_LOCK["last"] and not _tab_alive():
+        TAB_LOCK["owner"] = tab
+        TAB_LOCK["beat"] = time.time()
+        return jsonify(ok=True, reclaimed=True)
+    return jsonify(ok=False, busy=_tab_alive()), 409
+
+
+@app.post("/api/tab/release")
+def tab_release():
+    tab = (request.get_json(silent=True) or {}).get("tab") or ""
+    if tab and tab == TAB_LOCK["owner"]:
+        TAB_LOCK["owner"] = ""
+        TAB_LOCK["beat"] = 0.0
+    return jsonify(ok=True)
+
+
+@app.post("/internal/new-tab")
+def internal_new_tab():
+    """النسخة التانية من البرنامج (دوسة تانية على الأيقونة) بتطلب توكن جديد للتاب."""
+    if not TAB_SECRET or request.headers.get("X-Wells-Secret") != TAB_SECRET:
+        return jsonify(error="غير مصرح."), 401
+    TAB_LOCK["claim"] = secrets.token_urlsafe(16)
+    return jsonify(k=TAB_LOCK["claim"])
+
+
+@app.before_request
+def _tab_single():
+    if not TAB_ON:
+        return None
+    p = request.path or "/"
+    if (p.startswith("/api/tab/") or p.startswith("/api/sync/")
+            or p.startswith("/static/") or p.startswith("/internal/")):
+        return None
+    if not (p.startswith("/api/") or p in ("/export.xlsx", "/backup.json", "/backup/restore")):
+        return None
+    tab = _tab_of(request)
+    if tab and tab == TAB_LOCK["owner"] and _tab_alive():
+        return None
+    return jsonify(error=TAB_MSG, tab_locked=True), 403
+
+
+@app.after_request
+def _tab_guard_script(resp):
+    """كل صفحة بتاخد حارس التاب قبل أي سكربت تاني، عشان تاب غلط مايشوفش بيانات خالص."""
+    try:
+        if TAB_ON and resp.mimetype == "text/html" and not resp.direct_passthrough:
+            data = resp.get_data()
+            if b"tablock.js" not in data and b"<head>" in data:
+                resp.set_data(data.replace(b"<head>", b'<head><script src="/static/tablock.js"></script>', 1))
+    except Exception:  # noqa: BLE001
+        pass
+    return resp
+
+
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)), debug=False)
