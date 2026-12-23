@@ -119,7 +119,7 @@ function bindUpper(scope) {
 
 /* قراءة الموقع بأي صيغة: عشري «6.1730, 35.7410» أو دقايق وثواني
    «6°10'22.8"N 35°44'27.6"E» أو «6 10 22.8 S 35 44 27.6 E» أو بعلامة سالبة. */
-function parseLoc(s) {
+function parseLocOne(s) {
   const t = String(s == null ? '' : s).trim();
   if (!t || t.toLowerCase() === 'null') return null;
   // 1) عشري: رقمين مفصولين بفاصلة أو مسافة
@@ -145,6 +145,15 @@ function parseLoc(s) {
   const lo = parts[0][4].toUpperCase() === 'N' || parts[0][4].toUpperCase() === 'S' ? b : a;
   if (Math.abs(la) > 90 || Math.abs(lo) > 180) return null;
   return {lat: la, lng: lo};
+}
+
+/* نفس القراءة، وكمان لو الأرقام بفاصلة عشرية (5,05575) بنحوّلها ونجرّب تاني */
+function parseLoc(s) {
+  const first = parseLocOne(s);
+  if (first) return first;
+  const raw = String(s == null ? '' : s);
+  const fixed = raw.replace(/(\d),(\d)/g, '$1.$2');
+  return fixed !== raw ? parseLocOne(fixed) : null;
 }
 
 /* الموقع المخزّن بيبقى عشري دايماً: «6.173, 35.741» */
