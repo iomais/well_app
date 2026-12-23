@@ -106,7 +106,7 @@ def _upper_val(field, v):
 
 
 
-def _parse_loc(v):
+def _parse_loc_one(v):
     """يقرأ الموقع عشري أو درجة/دقيقة/ثانية ويرجّع (lat, lng) أو None."""
     import re as _re
     t = "" if v is None else str(v).strip()
@@ -139,6 +139,16 @@ def _parse_loc(v):
     return (la, lo)
 
 
+def _parse_loc(v):
+    """نفس القراءة، وكمان أرقام بفاصلة عشرية (5,05575) بتتحول وتتقرأ تاني."""
+    pt = _parse_loc_one(v)
+    if pt is not None:
+        return pt
+    raw = "" if v is None else str(v)
+    fixed = re.sub(r"(\d),(\d)", r"\1.\2", raw)
+    return _parse_loc_one(fixed) if fixed != raw else None
+
+
 def normalize_locations():
     """مرة واحدة: أي إحداثيات متخزنة بدقايق وثواني تتحول لعشري، مع نسخة أمان وتقرير
     بالقيم اللي مش مفهومة (بتتساب زي ما هي)."""
@@ -165,8 +175,18 @@ def normalize_locations():
             shutil.copy2(DB_PATH, bak)
         except OSError:
             return {"changed": 0, "unknown": []}
+        now_ts = dt.datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
         for new, wid in todo:
-            con.execute("update wells set location=? where id=?", (new, wid))
+            row = con.execute("select ifnull(ftimes,'{}') from wells where id=?", (wid,)).fetchone()
+            try:
+                ft = json.loads((row[0] if row else "") or "{}")
+                if not isinstance(ft, dict):
+                    ft = {}
+            except (TypeError, ValueError):
+                ft = {}
+            ft["location"] = now_ts        # عشان القيمة العشرية الجديدة تكسب على التليفون
+            con.execute("update wells set location=?, updated_at=?, ftimes=? where id=?",
+                        (new, now_ts, json.dumps(ft, ensure_ascii=False), wid))
         con.commit()
         if unknown:
             rep = os.path.join(os.path.dirname(DB_PATH), "location-report-" +
@@ -1108,6 +1128,17 @@ def _next_id(con, table):
     return _max_id(con, table) + 1
 
 
+def _norm_loc_text(v):
+    """نص الموقع بأي صيغة (درجات/دقايق أو بفاصلة عشرية) -> عشري «lat, lng».
+    اللي مش مفهوم بيتساب زي ما هو."""
+    if v is None:
+        return None
+    pt = _parse_loc(v)
+    if pt is None:
+        return v
+    return "%s, %s" % (round(pt[0], 6), round(pt[1], 6))
+
+
 def _upsert(con, coll, n, doc, force_new=False, ftimes=None, stamp_now=True):
     """يكتب صف واحد. بيرجع الرقم النهائي اللي اتحفظ بيه."""
     t = TABLE[coll]
@@ -1116,6 +1147,9 @@ def _upsert(con, coll, n, doc, force_new=False, ftimes=None, stamp_now=True):
     for f in INT_COLS.get(coll, ()):
         if f in data:
             data[f] = _as_int(data[f])
+    # الموقع بيتخزن عشري دايماً، حتى لو جاي من التليفون بصيغة درجات ودقايق قديمة
+    if coll == WELLS and data.get("location"):
+        data["location"] = _norm_loc_text(data["location"])
     if "ftimes" in cols:
         before = con.execute("select ftimes from %s where id=?" % t, (n,)).fetchone()
         merged = _ft_load({"ftimes": before[0]} if before else {})

@@ -80,7 +80,11 @@ def _clean_val(v):
 
 def payload():
     data = request.get_json(force=True)
-    return {c: clean(data.get(c), k) for c, _, k in FIELDS}
+    out = {c: clean(data.get(c), k) for c, _, k in FIELDS}
+    # الموقع عشري دايماً، مهما كانت الصيغة اللي اتكتبت أو اتلصقت
+    if out.get("location"):
+        out["location"] = store._norm_loc_text(out["location"])
+    return out
 
 
 # ===================== تسجيل الدخول =====================
