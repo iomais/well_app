@@ -56,6 +56,9 @@ jobs:
           python -m pip install --upgrade pip
           pip install flask openpyxl pyinstaller
 
+      - name: اختبارات الإغلاق التلقائي
+        run: python -m unittest discover -s tests -v
+
       - name: بناء الملف الواحد
         run: pyinstaller --onefile --noconsole --name wells --icon wells.ico --add-data "templates;templates" --add-data "static;static" --add-data "data/wells-seed.db;data" --add-data "wells.ico;." --collect-all openpyxl desktop.py
 

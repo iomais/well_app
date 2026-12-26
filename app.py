@@ -604,7 +604,7 @@ TAB_TTL = 8.0
 # القفل بيشتغل بس لما البرنامج هو اللي بيشغّل السيرفر (نسخة الـexe أو run_local.bat).
 # تشغيل app.py لوحده للتطوير بيفضل زي ما هو، من غير قفل تاب.
 TAB_ON = bool(os.environ.get("WELLS_TAB_CLAIM") or os.environ.get("WELLS_TAB_SECRET"))
-TAB_LOCK = {"owner": "", "beat": 0.0, "last": "",
+TAB_LOCK = {"owner": "", "beat": 0.0, "last": "", "closed": 0.0,
             "claim": os.environ.get("WELLS_TAB_CLAIM") or secrets.token_urlsafe(16)}
 TAB_SECRET = os.environ.get("WELLS_TAB_SECRET", "")
 TAB_MSG = "البرنامج مفتوح في تاب تاني. اقفل التاب ده وارجع للتاب اللي فتحه البرنامج، أو دوس على أيقونة البرنامج من جديد."
@@ -653,6 +653,7 @@ def tab_release():
     if tab and tab == TAB_LOCK["owner"]:
         TAB_LOCK["owner"] = ""
         TAB_LOCK["beat"] = 0.0
+        TAB_LOCK["closed"] = time.time()      # من هنا بتبدأ مدة الخمول
     return jsonify(ok=True)
 
 
@@ -663,6 +664,20 @@ def internal_new_tab():
         return jsonify(error="غير مصرح."), 401
     TAB_LOCK["claim"] = secrets.token_urlsafe(16)
     return jsonify(k=TAB_LOCK["claim"])
+
+
+# عدّاد الطلبات الشغالة: البرنامج مايقفلش نفسه وهو بيحفظ أو بيزامن في نص الطلب
+ACTIVE = {"n": 0}
+
+
+@app.before_request
+def _count_request_in():
+    ACTIVE["n"] += 1
+
+
+@app.teardown_request
+def _count_request_out(exc=None):
+    ACTIVE["n"] = max(0, ACTIVE["n"] - 1)
 
 
 @app.before_request

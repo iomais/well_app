@@ -37,6 +37,11 @@ LOG_FILE = os.path.join(DATA, "wells-exe.log")
 
 os.makedirs(DATA, exist_ok=True)
 
+# البرنامج بيقفل نفسه لو مفيش تاب بيفتحه: من غير كده العملية بتفضل شغالة للأبد
+# وماسكة ملف wells.exe، فماينفعش يتستبدل بنسخة جديدة.
+IDLE_EXIT = 300.0          # ٥ دقايق من غير نبض تاب ولا أي طلب = البرنامج يقفل
+WATCH_INTERVAL = 15.0      # كل قد إيه يبص على آخر نشاط
+
 # أسرار التشغيل: بتتولد كل مرة من أول وجديد، وبتفضل في العملية دي بس
 TAB_SECRET = secrets.token_urlsafe(24)
 TAB_CLAIM = secrets.token_urlsafe(16)
@@ -153,6 +158,59 @@ def open_when_ready(port, k):
     threading.Thread(target=go, daemon=True).start()
 
 
+def should_exit(now, last_seen, idle_seconds=None, active=0):
+    """هل نقفل؟ لأ لو فيه طلب بيتنفذ دلوقتي (حفظ أو مزامنة)، وأيوه لو عدت المدة من غير نشاط."""
+    idle = IDLE_EXIT if idle_seconds is None else idle_seconds
+    return active == 0 and (now - last_seen) >= idle
+
+
+def clear_state(port_file=None, secret_file=None):
+    """يمسح ملفات التشغيل (البورت والسر) عشان الدوسة الجاية تبدأ نسخة جديدة على طول."""
+    n = 0
+    for p in (PORT_FILE if port_file is None else port_file,
+              SECRET_FILE if secret_file is None else secret_file):
+        try:
+            os.remove(p)
+            n += 1
+        except OSError:
+            pass
+    return n
+
+
+def last_activity(webapp, started):
+    """آخر لحظة كان فيه تاب شغال: آخر نبض، أو لحظة ما التاب قفل، أو بداية التشغيل."""
+    lock = getattr(webapp, "TAB_LOCK", {}) or {}
+    try:
+        beat = float(lock.get("beat") or 0.0)
+        closed = float(lock.get("closed") or 0.0)
+    except (TypeError, ValueError):
+        beat = closed = 0.0
+    return max(float(started), beat, closed)
+
+
+def stop_and_exit():
+    clear_state()
+    log("EXIT مفيش تاب مفتوح — البرنامج بيقفل")
+    try:
+        sys.stdout.flush()
+    except (OSError, ValueError):
+        pass
+    os._exit(0)
+
+
+def watchdog(webapp, started, idle_seconds=None, interval=None):
+    idle = IDLE_EXIT if idle_seconds is None else idle_seconds
+    every = WATCH_INTERVAL if interval is None else interval
+    while True:
+        time.sleep(every)
+        try:
+            active = int((getattr(webapp, "ACTIVE", {}) or {}).get("n", 0))
+        except (TypeError, ValueError):
+            active = 0
+        if should_exit(time.time(), last_activity(webapp, started), idle, active):
+            stop_and_exit()
+
+
 def selftest():
     """تشغيل تجريبي للملف المجمّع: بياخد تاب، بيقرأ الصفحات والـAPI، وبيحفظ النتيجة في data/selftest.txt."""
     port = free_port(8100)
@@ -246,6 +304,8 @@ def main():
     import app as webapp  # noqa: E402  (بعد ضبط مسارات الداتا والأسرار فوق)
 
     log("started on port %d, base=%s" % (port, BASE))
+    if os.environ.get("WELLS_NO_IDLE_EXIT") != "1":     # للتطوير: اقفل الخاصية دي لو محتاجها
+        threading.Thread(target=watchdog, args=(webapp, time.time()), daemon=True).start()
     webapp.app.run(host="0.0.0.0", port=port, debug=False, threaded=True)
     return 0
 
